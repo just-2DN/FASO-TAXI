@@ -19,6 +19,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 }
 ?>
 <meta charset="utf-8">
+<style>
+  body { font-family: Arial; background: #e8f0fe; color: #111; max-width: 400px; margin: 30px auto; padding: 0 15px; }
+  input { display: block; width: 100%; box-sizing: border-box; padding: 10px; margin: 5px 0 15px; }
+  button { padding: 10px 18px; background: #1a56c4; color: white; border: none; border-radius: 5px; }
+</style>
 <h1>Connexion</h1>
 <form method="post">
   Téléphone ou e-mail : <input name="identifiant" required><br>
