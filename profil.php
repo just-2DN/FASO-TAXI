@@ -20,6 +20,11 @@ $req->execute([$_SESSION["id"]]);
 $u = $req->fetch();
 ?>
 <meta charset="utf-8">
+<style>
+  body { font-family: Arial; background: #fff4e5; color: #111; max-width: 400px; margin: 30px auto; padding: 0 15px; }
+  input { display: block; width: 100%; box-sizing: border-box; padding: 10px; margin: 5px 0 15px; }
+  button { padding: 10px 18px; background: #9a4d00; color: white; border: none; border-radius: 5px; }
+</style>
 <h1>Mon profil</h1>
 <form method="post">
   Nom : <input name="nom" value="<?= htmlspecialchars($u["nom"]) ?>" required><br>
