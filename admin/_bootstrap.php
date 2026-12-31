@@ -47,6 +47,29 @@ function admin_verify_csrf(): void {
 function admin_flash(string $message, string $type = 'success'): void {
     $_SESSION['admin_flash'] = ['message' => $message, 'type' => $type];
 }
+function admin_flash_exception(Throwable $exception, string $fallback): void {
+    error_log(sprintf(
+        '[FASO-TAXI admin] %s in %s:%d',
+        $exception->getMessage(),
+        $exception->getFile(),
+        $exception->getLine()
+    ));
+
+    if ($exception instanceof PDOException) {
+        admin_flash($fallback . ' Les détails ont été enregistrés dans le journal serveur.', 'error');
+        return;
+    }
+
+    if (method_exists($exception, 'getErrors')) {
+        $errors = $exception->getErrors();
+        if (is_array($errors) && $errors !== []) {
+            admin_flash(implode(' ', array_map('strval', $errors)), 'error');
+            return;
+        }
+    }
+
+    admin_flash($exception->getMessage() !== '' ? $exception->getMessage() : $fallback, 'error');
+}
 function admin_layout_start(string $title): void {
     $flash = $_SESSION['admin_flash'] ?? null;
     unset($_SESSION['admin_flash']);
