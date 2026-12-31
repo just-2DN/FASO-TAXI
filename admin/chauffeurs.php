@@ -93,7 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $edit = null;
 if (isset($_GET['edit'])) {
     $statement = $pdo->prepare(
-        'SELECT ch.id_chauffeur, ch.id_utilisateur, ch.numero_permis, ch.date_validite_permis, '
+        'SELECT ch.id_chauffeur, ch.id_utilisateur, ch.numero_permis, ch.date_validite_permis, ch.statut_disponibilite, '
         . 'u.nom, u.prenom, u.telephone '
         . 'FROM chauffeurs ch INNER JOIN utilisateurs u ON u.id_utilisateur = ch.id_utilisateur '
         . 'WHERE ch.id_chauffeur = :id AND u.role = :role'
