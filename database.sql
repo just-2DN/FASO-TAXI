@@ -118,6 +118,21 @@ SET @migration_sql = IF(
 );
 PREPARE migration_stmt FROM @migration_sql; EXECUTE migration_stmt; DEALLOCATE PREPARE migration_stmt;
 
+-- Sur les bases déjà créées par les autres membres, id_vehicule existe
+-- mais peut ne pas encore être protégé par une clé étrangère.
+-- On ajoute la relation uniquement si aucune FK équivalente n'existe déjà.
+SET @migration_sql = IF(
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+   WHERE TABLE_SCHEMA = DATABASE()
+     AND TABLE_NAME = 'commande'
+     AND COLUMN_NAME = 'id_vehicule'
+     AND REFERENCED_TABLE_NAME = 'vehicules'
+     AND REFERENCED_COLUMN_NAME = 'id_vehicule') = 0,
+  'ALTER TABLE commande ADD CONSTRAINT fk_commande_vehicule FOREIGN KEY (id_vehicule) REFERENCES vehicules(id_vehicule) ON UPDATE CASCADE ON DELETE SET NULL',
+  'SELECT 1'
+);
+PREPARE migration_stmt FROM @migration_sql; EXECUTE migration_stmt; DEALLOCATE PREPARE migration_stmt;
+
 CREATE TABLE IF NOT EXISTS course_taxi (
   id_commande INT PRIMARY KEY,
   localite_depart VARCHAR(150) NOT NULL,
