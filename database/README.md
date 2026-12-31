@@ -91,4 +91,4 @@ La base d'intégration doit s'appeler exactement `faso_taxi_test`. Définir
 
 Le parcours d'intégration crée puis supprime des données temporaires : ne
 l'exécuter que sur une base dédiée, fraîche et jetable, jamais sur `faso_taxi`.
-Les tests restent à réaligner sur le présent schéma avant leur exécution.
+Le script a été réaligné sur le schéma présent. Il n'a toutefois pas été exécuté : la base dédiée doit d'abord être créée et configurée.
