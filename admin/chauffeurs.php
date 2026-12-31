@@ -88,18 +88,22 @@ if (isset($_GET['edit'])) {
     $edit = $statement->fetch() ?: null;
 }
 
-$drivers = $pdo->query(
+$driversStatement = $pdo->prepare(
     'SELECT u.id_utilisateur, u.nom, u.prenom, u.tel, '
     . 'ch.id_chauffeur, ch.numero_permis, ch.date_validite_permis, ch.statut_disponibilite '
     . 'FROM utilisateur u LEFT JOIN chauffeurs ch ON ch.id_utilisateur = u.id_utilisateur '
-    . 'WHERE u.role = "chauffeur" ORDER BY u.nom, u.prenom'
-)->fetchAll();
+    . 'WHERE u.role = :role ORDER BY u.nom, u.prenom'
+);
+$driversStatement->execute(['role' => 'chauffeur']);
+$drivers = $driversStatement->fetchAll();
 
-$availableAccounts = $pdo->query(
+$accountsStatement = $pdo->prepare(
     'SELECT u.id_utilisateur, u.nom, u.prenom, u.tel '
     . 'FROM utilisateur u LEFT JOIN chauffeurs ch ON ch.id_utilisateur = u.id_utilisateur '
-    . 'WHERE u.role = "chauffeur" AND ch.id_chauffeur IS NULL ORDER BY u.nom, u.prenom'
-)->fetchAll();
+    . 'WHERE u.role = :role AND ch.id_chauffeur IS NULL ORDER BY u.nom, u.prenom'
+);
+$accountsStatement->execute(['role' => 'chauffeur']);
+$availableAccounts = $accountsStatement->fetchAll();
 
 admin_layout_start('Profils chauffeurs');
 ?>
