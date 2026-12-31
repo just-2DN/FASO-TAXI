@@ -1,14 +1,11 @@
--- Schéma commun FASO-TAXI (authentification + modules métier + administration)
--- MySQL 8.x / InnoDB / utf8mb4
--- La table utilisateur conserve exactement les colonnes attendues par connexion.php
--- et admin/utilisateurs.php (id_utilisateur, nom, prenom, tel, email, mot_de_passe, role).
--- Le script est additif : CREATE DATABASE/TABLE IF NOT EXISTS, aucun DROP ni DELETE.
--- Les commandes ne référencent pas encore id_tarif : le mode d'application et d'historisation
--- d'un tarif par commande doit être validé avec les membres responsables des réservations.
+-- Schéma FASO-TAXI compatible avec les modules des membres 1, 2, 3 et 4.
+-- MySQL 8.x / InnoDB / utf8mb4.
+-- Conventions communes conservées : utilisateur, commande (singulier), course_taxi,
+-- colis.localite_retrait / Tel_destinataire / Description / statu_colis.
+-- Le script est additif : aucune suppression de table ou de donnée.
 
 CREATE DATABASE IF NOT EXISTS faso_taxi
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE faso_taxi;
 
 CREATE TABLE IF NOT EXISTS utilisateur (
@@ -22,6 +19,9 @@ CREATE TABLE IF NOT EXISTS utilisateur (
   date_inscription DATETIME DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
+-- Profil administratif complémentaire d'un compte chauffeur existant.
+-- id_chauffeur est l'identifiant du profil ; id_utilisateur reste l'identifiant
+-- de connexion utilisé par les autres modules.
 CREATE TABLE IF NOT EXISTS chauffeurs (
   id_chauffeur INT AUTO_INCREMENT PRIMARY KEY,
   id_utilisateur INT NOT NULL UNIQUE,
@@ -61,55 +61,91 @@ CREATE TABLE IF NOT EXISTS affectations_vehicules (
   INDEX idx_affectations_dates (date_debut, date_fin)
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS commandes (
+-- Table commune au singulier : les pages de réservation et les espaces chauffeur/livreur
+-- des autres membres utilisent explicitement "commande".
+CREATE TABLE IF NOT EXISTS commande (
   id_commande INT AUTO_INCREMENT PRIMARY KEY,
   id_utilisateur INT NOT NULL,
   id_chauffeur INT NULL,
   id_vehicule INT NULL,
-  type_service ENUM('taxi','colis') NOT NULL,
+  type_service ENUM('taxi','colis') NULL,
   date_creation DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   date_reservation DATETIME NULL,
   date_souhaitee DATETIME NULL,
   montant_estime DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   montant_final DECIMAL(12,2) NULL,
   statut VARCHAR(30) NOT NULL DEFAULT 'en_attente',
-  CONSTRAINT fk_commandes_utilisateur
+  CONSTRAINT fk_commande_utilisateur
     FOREIGN KEY (id_utilisateur) REFERENCES utilisateur(id_utilisateur)
     ON UPDATE CASCADE ON DELETE RESTRICT,
-  CONSTRAINT fk_commandes_chauffeur
-    FOREIGN KEY (id_chauffeur) REFERENCES chauffeurs(id_chauffeur)
-    ON UPDATE CASCADE ON DELETE RESTRICT,
-  CONSTRAINT fk_commandes_vehicule
+  -- Dans le module commun, id_chauffeur contient l'id_utilisateur du chauffeur.
+  CONSTRAINT fk_commande_chauffeur
+    FOREIGN KEY (id_chauffeur) REFERENCES utilisateur(id_utilisateur)
+    ON UPDATE CASCADE ON DELETE SET NULL,
+  CONSTRAINT fk_commande_vehicule
     FOREIGN KEY (id_vehicule) REFERENCES vehicules(id_vehicule)
-    ON UPDATE CASCADE ON DELETE RESTRICT,
-  CONSTRAINT chk_commandes_montants CHECK (montant_estime >= 0 AND (montant_final IS NULL OR montant_final >= 0)),
-  INDEX idx_commandes_client_date (id_utilisateur, date_creation),
-  INDEX idx_commandes_statut_date (statut, date_creation),
-  INDEX idx_commandes_service (type_service)
+    ON UPDATE CASCADE ON DELETE SET NULL,
+  CONSTRAINT chk_commande_montants
+    CHECK (montant_estime >= 0 AND (montant_final IS NULL OR montant_final >= 0)),
+  INDEX idx_commande_client_date (id_utilisateur, date_creation),
+  INDEX idx_commande_statut_date (statut, date_creation),
+  INDEX idx_commande_service (type_service)
 ) ENGINE=InnoDB;
+
+-- Migration non destructive pour les bases déjà créées par les autres membres.
+-- Les colonnes déjà présentes ne sont ni recréées ni modifiées.
+SET @migration_sql = IF(
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'commande' AND COLUMN_NAME = 'type_service') = 0,
+  'ALTER TABLE commande ADD COLUMN type_service ENUM(''taxi'',''colis'') NULL AFTER id_vehicule',
+  'SELECT 1'
+);
+PREPARE migration_stmt FROM @migration_sql; EXECUTE migration_stmt; DEALLOCATE PREPARE migration_stmt;
+
+SET @migration_sql = IF(
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'commande' AND COLUMN_NAME = 'date_reservation') = 0,
+  'ALTER TABLE commande ADD COLUMN date_reservation DATETIME NULL AFTER date_creation',
+  'SELECT 1'
+);
+PREPARE migration_stmt FROM @migration_sql; EXECUTE migration_stmt; DEALLOCATE PREPARE migration_stmt;
+
+SET @migration_sql = IF(
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'commande' AND COLUMN_NAME = 'statut') = 0,
+  'ALTER TABLE commande ADD COLUMN statut VARCHAR(30) NOT NULL DEFAULT ''en_attente'' AFTER montant_final',
+  'SELECT 1'
+);
+PREPARE migration_stmt FROM @migration_sql; EXECUTE migration_stmt; DEALLOCATE PREPARE migration_stmt;
 
 CREATE TABLE IF NOT EXISTS course_taxi (
   id_commande INT PRIMARY KEY,
   localite_depart VARCHAR(150) NOT NULL,
   destination VARCHAR(150) NOT NULL,
-  nombre_passagers TINYINT NOT NULL,
+  nombre_passagers INT NOT NULL,
   statut_course ENUM('en_attente','acceptee','refusee','en_cours','terminee') NOT NULL DEFAULT 'en_attente',
   CONSTRAINT fk_course_taxi_commande
-    FOREIGN KEY (id_commande) REFERENCES commandes(id_commande)
+    FOREIGN KEY (id_commande) REFERENCES commande(id_commande)
     ON UPDATE CASCADE ON DELETE CASCADE,
   CONSTRAINT chk_course_taxi_passagers CHECK (nombre_passagers > 0)
 ) ENGINE=InnoDB;
 
+-- Noms de colonnes conservés tels qu'utilisés par livreur/demandes.php.
 CREATE TABLE IF NOT EXISTS colis (
   id_commande INT PRIMARY KEY,
-  localite_depart VARCHAR(150) NOT NULL,
+  id_livreur INT NULL,
+  localite_retrait VARCHAR(150) NOT NULL,
   destination VARCHAR(150) NOT NULL,
-  nom_destinataire VARCHAR(120) NOT NULL,
-  telephone_destinataire VARCHAR(20) NOT NULL,
-  description TEXT NULL,
+  nom_destinataire VARCHAR(100) NOT NULL,
+  Tel_destinataire VARCHAR(20) NOT NULL,
+  Description TEXT NOT NULL,
+  statu_colis ENUM('en_attente','acceptee','refusee','en_cours','terminee') NOT NULL DEFAULT 'en_attente',
   CONSTRAINT fk_colis_commande
-    FOREIGN KEY (id_commande) REFERENCES commandes(id_commande)
-    ON UPDATE CASCADE ON DELETE CASCADE
+    FOREIGN KEY (id_commande) REFERENCES commande(id_commande)
+    ON UPDATE CASCADE ON DELETE CASCADE,
+  CONSTRAINT fk_colis_livreur
+    FOREIGN KEY (id_livreur) REFERENCES utilisateur(id_utilisateur)
+    ON UPDATE CASCADE ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS tarifs (
@@ -138,7 +174,7 @@ CREATE TABLE IF NOT EXISTS paiements (
   date_validation DATETIME NULL,
   reference_transaction VARCHAR(120) NULL,
   CONSTRAINT fk_paiements_commande
-    FOREIGN KEY (id_commande) REFERENCES commandes(id_commande)
+    FOREIGN KEY (id_commande) REFERENCES commande(id_commande)
     ON UPDATE CASCADE ON DELETE RESTRICT,
   CONSTRAINT fk_paiements_administrateur
     FOREIGN KEY (id_administrateur_validation) REFERENCES utilisateur(id_utilisateur)
