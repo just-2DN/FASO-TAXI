@@ -62,18 +62,42 @@ class PaymentRepository
             throw new InvalidArgumentException('Décision de paiement invalide.');
         }
 
-        $statement = $this->pdo->prepare(
-            'UPDATE paiements SET statut_paiement = :decision, '
-            . 'id_administrateur_validation = :id_administrateur_validation, date_validation = CURRENT_TIMESTAMP '
-            . 'WHERE id_paiement = :id_paiement AND statut_paiement = :statut_en_attente'
-        );
-        $statement->execute([
-            'decision' => $decision,
-            'id_administrateur_validation' => $administratorId,
-            'id_paiement' => $paymentId,
-            'statut_en_attente' => 'en_attente',
-        ]);
-        return $statement->rowCount() === 1;
+        if ($this->pdo->inTransaction()) {
+            throw new LogicException('La décision de paiement doit contrôler sa propre transaction.');
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $statement = $this->pdo->prepare(
+                'UPDATE paiements SET statut_paiement = :decision, '
+                . 'id_administrateur_validation = :id_administrateur_validation, date_validation = CURRENT_TIMESTAMP '
+                . 'WHERE id_paiement = :id_paiement AND statut_paiement = :statut_en_attente'
+            );
+            $statement->execute([
+                'decision' => $decision,
+                'id_administrateur_validation' => $administratorId,
+                'id_paiement' => $paymentId,
+                'statut_en_attente' => 'en_attente',
+            ]);
+
+            $changed = $statement->rowCount() === 1;
+            if ($changed && $decision === 'valide') {
+                $order = $this->pdo->prepare(
+                    'UPDATE commandes c INNER JOIN paiements p ON p.id_commande = c.id_commande '
+                    . "SET c.statut = 'en_attente_validation' "
+                    . "WHERE p.id_paiement = :id_paiement AND c.statut = 'en_attente_paiement'"
+                );
+                $order->execute(['id_paiement' => $paymentId]);
+            }
+
+            $this->pdo->commit();
+            return $changed;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
     }
 
     private function selectWithOrder(): string
