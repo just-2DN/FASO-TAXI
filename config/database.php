@@ -1,28 +1,26 @@
-
 <?php
+declare(strict_types=1);
 
-$host = "localhost";
-$dbname = "faso_taxi";
-$username = "root";
-$password = "";
+// Valeurs par défaut adaptées à Wamp local. En production, définir les variables
+// d'environnement DB_HOST, DB_NAME, DB_USER et DB_PASSWORD.
+$host = getenv('DB_HOST') ?: 'localhost';
+$dbname = getenv('DB_NAME') ?: 'faso_taxi';
+$username = getenv('DB_USER') ?: 'root';
+$password = getenv('DB_PASSWORD') !== false ? (string) getenv('DB_PASSWORD') : '';
 
 try {
     $pdo = new PDO(
-        "mysql:host=$host;dbname=$dbname;charset=utf8mb4",
+        "mysql:host={$host};dbname={$dbname};charset=utf8mb4",
         $username,
-        $password
+        $password,
+        [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]
     );
-
-    $pdo->setAttribute(
-        PDO::ATTR_ERRMODE,
-        PDO::ERRMODE_EXCEPTION
-    );
-
-    $pdo->setAttribute(
-        PDO::ATTR_DEFAULT_FETCH_MODE,
-        PDO::FETCH_ASSOC
-    );
-
-} catch (PDOException $e) {
-    die("Erreur de connexion : " . $e->getMessage());
+} catch (PDOException $exception) {
+    error_log('Connexion à la base FASO-TAXI impossible : ' . $exception->getMessage());
+    http_response_code(500);
+    exit('Connexion à la base de données impossible.');
 }
