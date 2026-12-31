@@ -1,8 +1,6 @@
-
 <?php
+declare(strict_types=1);
 
-require_once "config/database.php";
+require_once __DIR__ . '/database.php';
 
-echo "Connexion à la base FASO-TAXI réussie !";
-
-?>
+echo "Connexion à la base FASO-TAXI réussie !" . PHP_EOL;
