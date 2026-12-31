@@ -7,7 +7,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   if(($_POST['action']??'')==='validate'){$paymentService->validatePayment($id,$adminId);admin_flash('Paiement validé.');}
   elseif(($_POST['action']??'')==='reject'){$paymentService->rejectPayment($id,$adminId);admin_flash('Paiement rejeté.');}
   else{throw new InvalidArgumentException('Action inconnue.');}
- } catch(Throwable $e){admin_flash($e->getMessage(),'error');}
+ } catch(Throwable $e){admin_flash_exception($e, 'Impossible de traiter ce paiement.');}
  header('Location: paiements.php');exit;
 }
 $rows=$paymentService->findAll();
