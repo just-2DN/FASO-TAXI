@@ -4,19 +4,19 @@ require_once '../includes/colis_fonctions.php';
 
 $id_client = colis_verifier_role('client');
 $sql = "SELECT c.id_commande, c.date_creation, c.montant_estime, c.montant_final,
-               k.localite_retrait, k.destination, k.nom_destinataire, k.Tel_destinataire, k.statu_colis,
+               k.localite_retrait, k.destination, k.nom_destinataire, k.Tel_destinataire, c.statut,
                l.nom AS livreur_nom, l.prenom AS livreur_prenom, l.tel AS livreur_tel
         FROM commande c
         INNER JOIN colis k ON k.id_commande = c.id_commande
         LEFT JOIN utilisateur l ON l.id_utilisateur = k.id_livreur
-        WHERE c.id_utilisateur = ?
+        WHERE c.id_utilisateur = ? AND c.type_service = 'colis'
         ORDER BY c.date_creation DESC";
 $req = $pdo->prepare($sql);
 $req->execute(array($id_client));
 $liste_colis = $req->fetchAll(PDO::FETCH_ASSOC);
 
 $titre_page = 'Mes colis';
-$liens = array('Taxi' => 'reserver_taxi.php', 'Envoyer un colis' => 'envoyer_colis.php', 'Mon profil' => '../profil.php', 'Déconnexion' => COLIS_PAGE_LOGOUT);
+$liens = array('Taxi' => 'reserver_taxi.php', 'Envoyer un colis' => 'envoyer_colis.php', 'Paiements' => 'paiement.php', 'Mon profil' => '../profil.php', 'Déconnexion' => COLIS_PAGE_LOGOUT);
 include '../includes/entete.php';
 ?>
 
@@ -63,7 +63,7 @@ include '../includes/entete.php';
                     <td><?php echo colis_e($c['nom_destinataire']); ?><br><?php echo colis_e($c['Tel_destinataire']); ?></td>
                     <td><?php echo colis_e($montant); ?></td>
                     <td><?php echo colis_e($livreur); ?></td>
-                    <td><?php echo colis_badge($c['statu_colis']); ?></td>
+                    <td><?php echo colis_badge($c['statut']); ?></td>
                 </tr>
             <?php } ?>
         </table>

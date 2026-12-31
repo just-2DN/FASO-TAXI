@@ -1,8 +1,10 @@
 -- Schéma FASO-TAXI compatible avec les modules des membres 1, 2, 3 et 4.
 -- MySQL 8.x / InnoDB / utf8mb4.
 -- Conventions communes conservées : utilisateur, commande (singulier), course_taxi,
--- colis.localite_retrait / Tel_destinataire / Description / statu_colis.
--- Le script est additif : aucune suppression de table ou de donnée.
+-- colis.localite_retrait / Tel_destinataire / Description.
+-- Les anciennes colonnes de statut sont conservées pendant la migration :
+-- aucune donnée historique n'est supprimée automatiquement. Les lignes
+-- ambiguës ou incomplètes doivent être contrôlées avant toute migration manuelle.
 
 CREATE DATABASE IF NOT EXISTS faso_taxi
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -68,7 +70,8 @@ CREATE TABLE IF NOT EXISTS commande (
   id_utilisateur INT NOT NULL,
   id_chauffeur INT NULL,
   id_vehicule INT NULL,
-  type_service ENUM('taxi','colis') NULL,
+  id_tarif INT NULL,
+  type_service ENUM('taxi','colis') NOT NULL,
   date_creation DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   date_reservation DATETIME NULL,
   date_souhaitee DATETIME NULL,
@@ -92,8 +95,15 @@ CREATE TABLE IF NOT EXISTS commande (
   INDEX idx_commande_service (type_service)
 ) ENGINE=InnoDB;
 
--- Migration non destructive pour les bases déjà créées par les autres membres.
--- Les colonnes déjà présentes ne sont ni recréées ni modifiées.
+SET @migration_sql = IF(
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'commande' AND COLUMN_NAME = 'id_tarif') = 0,
+  'ALTER TABLE commande ADD COLUMN id_tarif INT NULL AFTER id_vehicule',
+  'SELECT 1'
+);
+PREPARE migration_stmt FROM @migration_sql; EXECUTE migration_stmt; DEALLOCATE PREPARE migration_stmt;
+
+-- Compatibilité avec les anciennes installations.
 SET @migration_sql = IF(
   (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'commande' AND COLUMN_NAME = 'type_service') = 0,
@@ -138,14 +148,13 @@ CREATE TABLE IF NOT EXISTS course_taxi (
   localite_depart VARCHAR(150) NOT NULL,
   destination VARCHAR(150) NOT NULL,
   nombre_passagers INT NOT NULL,
-  statut_course ENUM('en_attente','acceptee','refusee','en_cours','terminee') NOT NULL DEFAULT 'en_attente',
   CONSTRAINT fk_course_taxi_commande
     FOREIGN KEY (id_commande) REFERENCES commande(id_commande)
     ON UPDATE CASCADE ON DELETE CASCADE,
   CONSTRAINT chk_course_taxi_passagers CHECK (nombre_passagers > 0)
 ) ENGINE=InnoDB;
 
--- Noms de colonnes conservés tels qu'utilisés par livreur/demandes.php.
+-- Les transitions de colis utilisent commande.statut comme source unique.
 CREATE TABLE IF NOT EXISTS colis (
   id_commande INT PRIMARY KEY,
   id_livreur INT NULL,
@@ -154,7 +163,6 @@ CREATE TABLE IF NOT EXISTS colis (
   nom_destinataire VARCHAR(100) NOT NULL,
   Tel_destinataire VARCHAR(20) NOT NULL,
   Description TEXT NOT NULL,
-  statu_colis ENUM('en_attente','acceptee','refusee','en_cours','terminee') NOT NULL DEFAULT 'en_attente',
   CONSTRAINT fk_colis_commande
     FOREIGN KEY (id_commande) REFERENCES commande(id_commande)
     ON UPDATE CASCADE ON DELETE CASCADE,
@@ -162,6 +170,45 @@ CREATE TABLE IF NOT EXISTS colis (
     FOREIGN KEY (id_livreur) REFERENCES utilisateur(id_utilisateur)
     ON UPDATE CASCADE ON DELETE SET NULL
 ) ENGINE=InnoDB;
+
+-- Migration prudente des anciennes commandes.
+-- On ne renseigne le type que lorsqu'une seule table enfant identifie le service.
+-- Les commandes sans enfant ou présentes dans les deux tables restent inchangées
+-- pour une vérification manuelle : aucune supposition ni perte de données.
+UPDATE commande c
+INNER JOIN course_taxi t ON t.id_commande = c.id_commande
+LEFT JOIN colis k ON k.id_commande = c.id_commande
+SET c.type_service = 'taxi'
+WHERE c.type_service IS NULL AND k.id_commande IS NULL;
+
+UPDATE commande c
+INNER JOIN colis k ON k.id_commande = c.id_commande
+LEFT JOIN course_taxi t ON t.id_commande = c.id_commande
+SET c.type_service = 'colis'
+WHERE c.type_service IS NULL AND t.id_commande IS NULL;
+
+-- Migration des statuts uniquement pour les commandes dont le service est
+-- identifié sans ambiguïté. Les colonnes historiques restent présentes comme
+-- sauvegarde jusqu'à validation manuelle de toutes les données existantes.
+SET @migration_sql = IF(
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'course_taxi' AND COLUMN_NAME = 'statut_course') > 0,
+  'UPDATE commande c INNER JOIN course_taxi t ON t.id_commande = c.id_commande LEFT JOIN colis k ON k.id_commande = c.id_commande SET c.statut = t.statut_course WHERE c.type_service = ''taxi'' AND k.id_commande IS NULL AND t.statut_course IS NOT NULL',
+  'SELECT 1'
+);
+PREPARE migration_stmt FROM @migration_sql; EXECUTE migration_stmt; DEALLOCATE PREPARE migration_stmt;
+
+SET @migration_sql = IF(
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'colis' AND COLUMN_NAME = 'statu_colis') > 0,
+  'UPDATE commande c INNER JOIN colis k ON k.id_commande = c.id_commande LEFT JOIN course_taxi t ON t.id_commande = c.id_commande SET c.statut = k.statu_colis WHERE c.type_service = ''colis'' AND t.id_commande IS NULL AND k.statu_colis IS NOT NULL',
+  'SELECT 1'
+);
+PREPARE migration_stmt FROM @migration_sql; EXECUTE migration_stmt; DEALLOCATE PREPARE migration_stmt;
+
+-- Contrôle à effectuer avant une éventuelle suppression manuelle des anciennes
+-- colonnes : toutes les commandes doivent avoir un type et un statut cohérents.
+-- Voir database/README.md pour les requêtes de diagnostic.
 
 CREATE TABLE IF NOT EXISTS tarifs (
   id_tarif INT AUTO_INCREMENT PRIMARY KEY,
@@ -176,6 +223,15 @@ CREATE TABLE IF NOT EXISTS tarifs (
   CONSTRAINT chk_tarifs_dates CHECK (date_fin IS NULL OR date_fin >= date_debut),
   INDEX idx_tarifs_service_statut_dates (type_service, statut, date_debut, date_fin)
 ) ENGINE=InnoDB;
+
+SET @migration_sql = IF(
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'commande'
+     AND COLUMN_NAME = 'id_tarif' AND REFERENCED_TABLE_NAME = 'tarifs') = 0,
+  'ALTER TABLE commande ADD CONSTRAINT fk_commande_tarif FOREIGN KEY (id_tarif) REFERENCES tarifs(id_tarif) ON UPDATE CASCADE ON DELETE SET NULL',
+  'SELECT 1'
+);
+PREPARE migration_stmt FROM @migration_sql; EXECUTE migration_stmt; DEALLOCATE PREPARE migration_stmt;
 
 CREATE TABLE IF NOT EXISTS paiements (
   id_paiement INT AUTO_INCREMENT PRIMARY KEY,

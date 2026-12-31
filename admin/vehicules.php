@@ -8,7 +8,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $vehicleService->create($_POST);
             admin_flash('Véhicule ajouté.');
         } elseif ($action === 'update') {
-            $vehicleService->update((int)($_POST['id_vehicule'] ?? 0), $_POST);
+            $vehicleId = filter_var($_POST['id_vehicule'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($vehicleId === false) {
+                throw new InvalidArgumentException('Identifiant de véhicule invalide.');
+            }
+            $vehicleService->update($vehicleId, $_POST);
             admin_flash('Véhicule modifié.');
         } else {
             throw new InvalidArgumentException('Action inconnue.');

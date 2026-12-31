@@ -1,6 +1,6 @@
 # Plan d'intégration commun — FASO-TAXI
 
-> Statut : cadrage à valider par les quatre membres. Cette proposition ne modifie aucune table métier et ne remplace pas une validation collective du schéma SQL.
+> Statut : les contrats métier ci-dessous sont intégrés dans `database.sql`; cette page conserve les décisions de cadrage prises pendant l'intégration.
 
 ## 1. Objectif
 
@@ -11,7 +11,7 @@ Réunir les travaux des membres dans une base MySQL unique, cohérente et testab
 - Membre 3 : colis et livraisons.
 - Membre 4 : administration, véhicules, affectations, tarifs et paiements.
 
-## 2. État observé sur GitHub
+## 2. État observé lors du cadrage initial
 
 - `main` contient actuellement le README initial.
 - `utilisateurs` contient l'authentification et un `database.sql` qui crée la table `utilisateur` (singulier).
@@ -20,18 +20,16 @@ Réunir les travaux des membres dans une base MySQL unique, cohérente et testab
 
 Le conflit `utilisateur` / `utilisateurs` est réel. Le SQL de la branche `utilisateurs` ne suffit pas à exécuter tous les modules métier.
 
-## 3. Proposition de convention de schéma
+## 3. Convention de schéma retenue
 
-La décision finale doit être prise collectivement avant toute modification SQL.
-
-| Domaine | Table cible à confirmer | Propriétaire fonctionnel |
+| Domaine | Table cible | Propriétaire fonctionnel |
 |---|---|---|
-| Comptes | `utilisateurs` ou `utilisateur`, un seul nom partout | Membre 1 |
+| Comptes | `utilisateur` | Membre 1 |
 | Chauffeurs | `chauffeurs` | Membres 1 et 4 |
 | Véhicules | `vehicules` | Membre 4 |
 | Affectations | `affectations_vehicules` | Membre 4 |
-| Commandes | `commandes` | Membres 2 et 3 |
-| Courses taxi | `courses_taxi` | Membre 2 |
+| Commandes | `commande` | Membres 2 et 3 |
+| Courses taxi | `course_taxi` | Membre 2 |
 | Colis | `colis` | Membre 3 |
 | Tarifs | `tarifs` | Membre 4 |
 | Paiements | `paiements` | Membre 4 |
@@ -63,38 +61,34 @@ Règles à préserver :
 
 ### Tarifs et commandes
 - Types de service attendus : `taxi` et `colis`.
-- Définir comment une commande sélectionne un tarif selon sa période de validité, son statut, son prix de base et son prix kilométrique.
-- Décider comment conserver le prix appliqué à une commande pour qu'une modification ultérieure du tarif ne modifie pas l'historique.
-- Partager les règles de calcul du montant estimé et final entre les membres 2, 3 et 4.
+- La commande sélectionne un tarif actif selon sa date de service; `id_tarif` et `montant_estime` conservent le tarif et le prix appliqués.
+- Taxi : prix de base + prix au kilomètre. Colis : prix de base.
+- `commande.statut` est la source unique des transitions du service.
 
 ### Paiements
 - Statuts attendus : `en_attente`, `valide`, `rejete`.
 - La validation est atomique : un paiement ne peut être validé que s'il est encore en attente.
-- Définir acompte/solde/total, calcul des 50 % taxi, paiement intégral des colis, arrondis, rejets et nouvelles tentatives.
-- Définir avec les responsables des commandes les transitions de statut après validation ou rejet.
+- Taxi : acompte de 50 % (arrondi au franc supérieur), puis solde après la course. Colis : paiement total.
+- Les paiements déclarés restent en attente; validation/rejet est manuel, et un rejet autorise une nouvelle déclaration.
+- Un paiement ne modifie pas l'état du service dans `commande`.
 - Contrôler les références de transaction et les droits côté serveur.
 
-## 5. Décisions obligatoires avant le SQL définitif
+## 5. Décisions implémentées
 
-1. Nom canonique de la table de comptes : `utilisateur` ou `utilisateurs`.
-2. Relation exacte entre comptes et chauffeurs : clé étrangère, unicité et champs du permis.
-3. Schéma des commandes, courses taxi et colis, y compris leurs statuts.
-4. Colonnes et contraintes exactes des tables véhicules, affectations, tarifs et paiements.
-5. Sélection des tarifs et conservation du prix appliqué à une commande.
-6. Règles de paiement taxi/colis, arrondis et changements de statut de commande.
-7. Politique de suppression ou d'archivage en présence de commandes, paiements ou affectations.
-8. Version MySQL cible, encodage et fuseau horaire.
+1. Tables canoniques au singulier pour les comptes et commandes; profil chauffeur lié au compte utilisateur.
+2. `commande.type_service` et `commande.statut` classifient et suivent les deux services.
+3. Le tarif appliqué est conservé dans `commande.id_tarif` et `commande.montant_estime`.
+4. Les transitions taxi exigent un chauffeur avec affectation véhicule active.
+5. Les règles de paiement taxi et colis sont appliquées par le service de paiement client.
+6. `database.sql` est le seul script d'installation et migre les anciens statuts dupliqués.
 
-## 6. Séquence de réalisation
+## 6. Vérification et déploiement
 
-1. Chaque membre confirme les tables, colonnes et statuts dont il est propriétaire.
-2. Préparer et valider un fichier de référence unique : `database/schema.sql`.
-3. Faire charger ce schéma par les configurations locales ; garder les identifiants propres à chaque environnement.
-4. Aligner les repositories sur les noms et types exacts.
-5. Exécuter les tests unitaires sans base réelle.
-6. Exécuter les tests d'intégration sur une base séparée créée depuis le schéma validé.
-7. Tester les parcours transversaux : inscription/connexion, commande, affectation, paiement, fin de course/livraison.
-8. Intégrer progressivement les branches dans une branche d'intégration, puis dans `main`.
+1. Importer `database.sql` dans une base de test fraîche.
+2. Exécuter les tests unitaires avec la configuration PHP/MySQL du projet.
+3. Exécuter `tests/integration_journey_test.php` sur une base dont le nom finit par `_test`.
+4. Examiner et sauvegarder une base locale existante avant d'appliquer les migrations de statuts.
+5. N'appliquer ensuite que `database.sql` comme script d'installation/migration.
 
 ## 7. Critères d'acceptation
 
@@ -106,6 +100,7 @@ Règles à préserver :
 - Tests unitaires et d'intégration exécutés sur un environnement documenté.
 - Secrets et erreurs techniques non exposés aux visiteurs.
 
-## 8. Hors périmètre
+## 8. Vérification détaillée
 
-Ce document ne fusionne aucune branche, ne renomme aucune table, ne modifie aucun module métier et ne crée pas encore de schéma SQL définitif. Ces actions attendent la validation collective des contrats de données ci-dessus.
+Le parcours d'intégration automatisé et ses prérequis sont documentés dans
+[`database/README.md`](../database/README.md).

@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once '../config/database.php';
+require_once '../includes/security.php';
 if (!isset($_SESSION['id']) || $_SESSION['role'] !== 'client') {
     header('Location: ../connexion.php');
     exit;
@@ -12,11 +13,11 @@ $statuts = [
     'en_cours' => 'En cours',
     'terminee' => 'Terminée'
 ];
-$filtre = $_GET['statut'] ?? '';
-$sql = "SELECT * FROM commande c INNER JOIN course_taxi t ON t.id_commande = c.id_commande WHERE c.id_utilisateur = ?";
+$filtre = is_string($_GET['statut'] ?? null) ? $_GET['statut'] : '';
+$sql = "SELECT c.*, t.* FROM commande c INNER JOIN course_taxi t ON t.id_commande = c.id_commande WHERE c.id_utilisateur = ? AND c.type_service = 'taxi'";
 $valeurs = [$_SESSION['id']];
 if (isset($statuts[$filtre])) {
-    $sql .= " AND t.statut_course = ?";
+    $sql .= " AND c.statut = ?";
     $valeurs[] = $filtre;
 }
 $sql .= " ORDER BY c.date_souhaitee DESC";
@@ -41,9 +42,13 @@ function e($texte) {
         <nav class="menu">
             <a href="envoyer_colis.php">Envoyer un colis</a>
             <a href="mes_colis.php">Mes colis</a>
+            <a href="paiement.php">Paiements</a>
             <a href="reserver_taxi.php">Réserver un taxi</a>
             <a href="../profil.php">Mon profil</a>
-            <a href="../deconnexion.php">Se déconnecter</a>
+            <form method="post" action="../deconnexion.php">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(app_csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+                <button type="submit" class="bouton bouton-secondaire">Se déconnecter</button>
+            </form>
         </nav>
     </header>
     <main class="conteneur">
@@ -79,7 +84,7 @@ function e($texte) {
                             <td><?= e($reservation['localite_depart']) ?></td>
                             <td><?= e($reservation['destination']) ?></td>
                             <td><?= e($reservation['montant_estime']) ?> FCFA</td>
-                            <td class="statut statut-<?= e($reservation['statut_course']) ?>"><?= e($statuts[$reservation['statut_course']] ?? $reservation['statut_course']) ?></td>
+                            <td class="statut statut-<?= e($reservation['statut']) ?>"><?= e($statuts[$reservation['statut']] ?? $reservation['statut']) ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>

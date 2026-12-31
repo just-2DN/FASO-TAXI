@@ -43,7 +43,7 @@ $invalidCases = [
     ['type_service' => 'bus'],
     ['prix_base' => '-1'],
     ['prix_base' => '1.5'],
-    ['prix_base' => '1000000000000'],
+    ['prix_base' => '10000000000'],
     ['prix_par_km' => '-1'],
     ['prix_par_km' => '2.5'],
     ['description' => str_repeat('D', 256)],
@@ -75,12 +75,12 @@ assertTariffTest(
 );
 
 $maximumAmounts = $validator->validate(array_merge($validTariff, [
-    'prix_base' => '999999999999',
-    'prix_par_km' => '999999999999',
+    'prix_base' => '9999999999',
+    'prix_par_km' => '9999999999',
 ]));
 assertTariffTest(
     $maximumAmounts['errors'] === [],
-    'Les montants à la limite DECIMAL(12,0) doivent être acceptés.'
+    'Les montants entiers à la limite de DECIMAL(12,2) doivent être acceptés.'
 );
 
 $filterValidation = $validator->validateFilters('colis', 'inactif');

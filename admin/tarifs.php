@@ -5,9 +5,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
  try {
   $action=$_POST['action']??'';
   if($action==='create'){$tariffService->create($_POST);admin_flash('Tarif ajouté.');}
-  elseif($action==='update'){$tariffService->update((int)$_POST['id_tarif'],$_POST);admin_flash('Tarif modifié.');}
-  elseif($action==='activate'){$tariffService->activate((int)$_POST['id_tarif']);admin_flash('Tarif activé.');}
-  elseif($action==='deactivate'){$tariffService->deactivate((int)$_POST['id_tarif']);admin_flash('Tarif désactivé.');}
+  elseif($action==='update'){$id=filter_var($_POST['id_tarif']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);if($id===false)throw new InvalidArgumentException('Identifiant de tarif invalide.');$tariffService->update($id,$_POST);admin_flash('Tarif modifié.');}
+  elseif($action==='activate'){$id=filter_var($_POST['id_tarif']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);if($id===false)throw new InvalidArgumentException('Identifiant de tarif invalide.');$tariffService->activate($id);admin_flash('Tarif activé.');}
+  elseif($action==='deactivate'){$id=filter_var($_POST['id_tarif']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);if($id===false)throw new InvalidArgumentException('Identifiant de tarif invalide.');$tariffService->deactivate($id);admin_flash('Tarif désactivé.');}
   else{throw new InvalidArgumentException('Action inconnue.');}
  } catch(Throwable $e){admin_flash_exception($e, 'Impossible d’enregistrer le tarif.');}
  header('Location: tarifs.php');exit;

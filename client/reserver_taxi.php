@@ -1,57 +1,99 @@
 <?php
 session_start();
 require_once '../config/database.php';
+require_once '../includes/security.php';
+require_once '../includes/tariff_repository.php';
 if (!isset($_SESSION['id']) || $_SESSION['role'] !== 'client') {
     header('Location: ../connexion.php');
     exit;
 }
-if (empty($_SESSION['token'])) {
-    $_SESSION['token'] = bin2hex(random_bytes(32));
-}
-const PRISE_EN_CHARGE = 500;
-const PRIX_PAR_KM = 250;
 $depart = $destination = $date = $heure = $distance = $passagers = '';
 $tarif = null;
 $erreurs = [];
 $succes = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!hash_equals($_SESSION['token'], $_POST['token'] ?? '')) {
-        die('Requête invalide.');
+    app_verify_csrf();
+    $depart      = is_string($_POST['depart'] ?? null) ? trim($_POST['depart']) : '';
+    $destination = is_string($_POST['destination'] ?? null) ? trim($_POST['destination']) : '';
+    $date        = is_string($_POST['date'] ?? null) ? $_POST['date'] : '';
+    $heure       = is_string($_POST['heure'] ?? null) ? $_POST['heure'] : '';
+    $distance    = is_string($_POST['distance'] ?? null) ? $_POST['distance'] : '';
+    $passagers   = is_string($_POST['passagers'] ?? null) ? $_POST['passagers'] : '';
+    if ($depart === '' || mb_strlen($depart, 'UTF-8') > 150) {
+        $erreurs[] = 'Indiquez un lieu de départ de 150 caractères maximum.';
     }
-    $depart      = trim($_POST['depart'] ?? '');
-    $destination = trim($_POST['destination'] ?? '');
-    $date        = $_POST['date'] ?? '';
-    $heure       = $_POST['heure'] ?? '';
-    $distance    = $_POST['distance'] ?? '';
-    $passagers   = $_POST['passagers'] ?? '';
-    if ($depart === '') {
-        $erreurs[] = 'Indiquez le lieu de départ.';
+    if ($destination === '' || mb_strlen($destination, 'UTF-8') > 150) {
+        $erreurs[] = 'Indiquez une destination de 150 caractères maximum.';
     }
-    if ($destination === '') {
-        $erreurs[] = 'Indiquez la destination.';
-    }
-    $moment = DateTime::createFromFormat('Y-m-d H:i', "$date $heure");
-    if (!$moment || $moment < new DateTime()) {
+    $moment = DateTime::createFromFormat('!Y-m-d H:i', "$date $heure");
+    $dateErrors = DateTime::getLastErrors();
+    if (
+        !$moment
+        || ($dateErrors !== false && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0))
+        || $moment->format('Y-m-d H:i') !== "$date $heure"
+        || $moment < new DateTime()
+    ) {
         $erreurs[] = 'Choisissez une date et une heure à venir.';
     }
-    if (!is_numeric($distance) || $distance <= 0 || $distance > 500) {
+    if (
+        !is_string($distance)
+        || !preg_match('/^[0-9]+(?:\.[0-9]{1,2})?$/D', $distance)
+        || (float) $distance <= 0
+        || (float) $distance > 500
+    ) {
         $erreurs[] = 'Indiquez une distance entre 0 et 500 km.';
     }
     if (filter_var($passagers, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 8]]) === false) {
         $erreurs[] = 'Indiquez entre 1 et 8 passagers.';
     }
     if (empty($erreurs)) {
-        $tarif = (int) round(PRISE_EN_CHARGE + $distance * PRIX_PAR_KM);
-        if (($_POST['action'] ?? '') === 'reserver') {
-            $pdo->beginTransaction();
-            $requete = $pdo->prepare("INSERT INTO commande (id_utilisateur, date_creation, date_souhaitee, montant_estime) VALUES (?, NOW(), ?, ?)");
-            $requete->execute([$_SESSION['id'], $moment->format('Y-m-d H:i:00'), $tarif]);
-            $requete = $pdo->prepare("INSERT INTO course_taxi (id_commande, localite_depart, destination, nombre_passagers, statut_course) VALUES (?, ?, ?, ?, 'en_attente')");
-            $requete->execute([$pdo->lastInsertId(), $depart, $destination, $passagers]);
-            $pdo->commit();
-            $succes = 'Votre réservation est enregistrée. Tarif estimé : ' . $tarif . ' FCFA.';
-            $depart = $destination = $date = $heure = $distance = $passagers = '';
-            $tarif = null;
+        try {
+            $applicableTariff = (new TariffRepository($pdo))->findApplicable(
+                'taxi',
+                $moment->format('Y-m-d')
+            );
+            $tarif = (int) round(
+                (float) $applicableTariff['prix_base']
+                + (float) ($applicableTariff['prix_par_km'] ?? 0) * (float) $distance
+            );
+            if ($tarif < 0 || $tarif > 9999999999) {
+                $erreurs[] = 'Le tarif calculé dépasse le montant autorisé.';
+                $tarif = null;
+            }
+        } catch (ApplicableTariffNotFoundException | AmbiguousApplicableTariffException $exception) {
+            $erreurs[] = $exception->getMessage();
+        }
+
+        if (empty($erreurs) && ($_POST['action'] ?? '') === 'reserver') {
+            try {
+                $pdo->beginTransaction();
+                $requete = $pdo->prepare(
+                    "INSERT INTO commande (id_utilisateur, type_service, id_tarif, date_souhaitee, montant_estime) "
+                    . "VALUES (?, 'taxi', ?, ?, ?)"
+                );
+                $momentFormate = $moment->format('Y-m-d H:i:00');
+                $requete->execute([
+                    $_SESSION['id'],
+                    $applicableTariff['id_tarif'],
+                    $momentFormate,
+                    $tarif,
+                ]);
+                $idCommande = (int) $pdo->lastInsertId();
+                $requete = $pdo->prepare(
+                    'INSERT INTO course_taxi (id_commande, localite_depart, destination, nombre_passagers) '
+                    . 'VALUES (?, ?, ?, ?)'
+                );
+                $requete->execute([$idCommande, $depart, $destination, $passagers]);
+                $pdo->commit();
+                $succes = 'Votre réservation est enregistrée. Tarif estimé : ' . $tarif . ' FCFA.';
+                $depart = $destination = $date = $heure = $distance = $passagers = '';
+                $tarif = null;
+            } catch (Throwable $exception) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $exception;
+            }
         }
     }
 }
@@ -74,8 +116,12 @@ function e($texte) {
             <a href="envoyer_colis.php">Envoyer un colis</a>
             <a href="mes_colis.php">Mes colis</a>
             <a href="mes_reservations.php">Mes réservations</a>
+            <a href="paiement.php">Paiements</a>
             <a href="../profil.php">Mon profil</a>
-            <a href="../deconnexion.php">Se déconnecter</a>
+            <form method="post" action="../deconnexion.php">
+                <input type="hidden" name="csrf_token" value="<?= e(app_csrf_token()) ?>">
+                <button type="submit" class="bouton bouton-secondaire">Se déconnecter</button>
+            </form>
         </nav>
     </header>
     <main class="conteneur">
@@ -90,7 +136,7 @@ function e($texte) {
             </ul>
         <?php endif; ?>
         <form name="form_reservation" id="form-reservation" class="formulaire" action="reserver_taxi.php" method="post">
-            <input type="hidden" name="token" value="<?= e($_SESSION['token']) ?>">
+            <input type="hidden" name="csrf_token" value="<?= e(app_csrf_token()) ?>">
             <fieldset class="groupe">
                 <legend>Trajet</legend>
                 <div class="champ">

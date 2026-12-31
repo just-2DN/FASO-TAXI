@@ -5,8 +5,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     admin_verify_csrf();
 
     try {
-        $numeroPermis = trim((string) ($_POST['numero_permis'] ?? ''));
-        $dateValidite = trim((string) ($_POST['date_validite_permis'] ?? ''));
+        $numeroPermisInput = $_POST['numero_permis'] ?? null;
+        $dateValiditeInput = $_POST['date_validite_permis'] ?? null;
+        if (!is_string($numeroPermisInput) || !is_string($dateValiditeInput)) {
+            throw new InvalidArgumentException('Les informations du permis sont invalides.');
+        }
+        $numeroPermis = trim($numeroPermisInput);
+        $dateValidite = trim($dateValiditeInput);
 
         if ($numeroPermis === '' || strlen($numeroPermis) > 50) {
             throw new InvalidArgumentException('Le numéro de permis est obligatoire (50 caractères maximum).');
@@ -17,8 +22,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (($_POST['action'] ?? '') === 'create') {
-            $userId = (int) ($_POST['id_utilisateur'] ?? 0);
-            if ($userId < 1) {
+            $userId = filter_var($_POST['id_utilisateur'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($userId === false) {
                 throw new InvalidArgumentException('Sélectionnez un compte chauffeur.');
             }
 
@@ -40,8 +45,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             admin_flash('Profil chauffeur enregistré.');
         } elseif (($_POST['action'] ?? '') === 'update') {
-            $driverId = (int) ($_POST['id_chauffeur'] ?? 0);
-            if ($driverId < 1) {
+            $driverId = filter_var($_POST['id_chauffeur'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($driverId === false) {
                 throw new InvalidArgumentException('Profil chauffeur invalide.');
             }
 
