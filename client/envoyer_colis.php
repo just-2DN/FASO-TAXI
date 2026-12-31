@@ -73,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $tariff = (new TariffRepository($pdo))->findApplicable('colis', $tariffDate);
             $amount = (int) round((float) $tariff['prix_base']);
-            if ($amount < 1 || $amount > 999999999999) {
+            if ($amount < 1 || $amount > 99999999999999) {
                 $errors[] = 'Le tarif colis configuré est invalide.';
             }
         } catch (Throwable $exception) {
