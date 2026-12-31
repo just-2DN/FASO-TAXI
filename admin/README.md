@@ -11,6 +11,7 @@ Le membre 4 ne crée pas de deuxième système d'authentification.
 ## Pages
 
 - `index.php` : indicateurs du parc, des affectations, commandes et paiements.
+- `chauffeurs.php` : rattacher les informations de permis aux comptes chauffeur créés par le module commun.
 - `vehicules.php` : création, modification et consultation du parc.
 - `affectations.php` : affectation d'un véhicule à un chauffeur et fin d'affectation.
 - `tarifs.php` : gestion des tarifs.
