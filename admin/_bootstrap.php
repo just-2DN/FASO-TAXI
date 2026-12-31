@@ -76,7 +76,7 @@ function admin_layout_start(string $title): void {
     echo '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">';
     echo '<title>' . h($title) . ' · FASO-TAXI</title><link rel="stylesheet" href="assets/admin.css"></head><body>';
     echo '<aside class="sidebar"><a class="brand" href="index.php">FASO-TAXI <small>Administration</small></a>';
-    echo '<nav><a href="index.php">Tableau de bord</a><a href="vehicules.php">Véhicules</a><a href="affectations.php">Affectations</a><a href="tarifs.php">Tarifs</a><a href="paiements.php">Paiements</a></nav></aside>';
+    echo '<nav><a href="index.php">Tableau de bord</a><a href="chauffeurs.php">Chauffeurs</a><a href="vehicules.php">Véhicules</a><a href="affectations.php">Affectations</a><a href="tarifs.php">Tarifs</a><a href="paiements.php">Paiements</a></nav></aside>';
     echo '<main class="main"><header><span>Espace administrateur</span><a href="../index.php">Retour au site</a></header><h1>' . h($title) . '</h1>';
     if ($flash) echo '<p class="flash ' . h($flash['type']) . '">' . h($flash['message']) . '</p>';
 }
