@@ -1,6 +1,10 @@
--- Schéma commun FASO-TAXI
+-- Schéma commun FASO-TAXI (authentification + modules métier + administration)
 -- MySQL 8.x / InnoDB / utf8mb4
--- Ce script ne supprime aucune donnée existante.
+-- La table utilisateur conserve exactement les colonnes attendues par connexion.php
+-- et admin/utilisateurs.php (id_utilisateur, nom, prenom, tel, email, mot_de_passe, role).
+-- Le script est additif : CREATE DATABASE/TABLE IF NOT EXISTS, aucun DROP ni DELETE.
+-- Les commandes ne référencent pas encore id_tarif : le mode d'application et d'historisation
+-- d'un tarif par commande doit être validé avec les membres responsables des réservations.
 
 CREATE DATABASE IF NOT EXISTS faso_taxi
   CHARACTER SET utf8mb4
