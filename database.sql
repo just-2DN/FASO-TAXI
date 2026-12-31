@@ -2,8 +2,9 @@
 -- MySQL 8.x / InnoDB / utf8mb4.
 -- Conventions communes conservées : utilisateur, commande (singulier), course_taxi,
 -- colis.localite_retrait / Tel_destinataire / Description.
--- Aucune table ni ligne n'est supprimée. Les anciennes colonnes de statut
--- sont recopiées dans commande.statut, puis retirées pour éviter les doublons.
+-- Les anciennes colonnes de statut sont conservées pendant la migration :
+-- aucune donnée historique n'est supprimée automatiquement. Les lignes
+-- ambiguës ou incomplètes doivent être contrôlées avant toute migration manuelle.
 
 CREATE DATABASE IF NOT EXISTS faso_taxi
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -170,23 +171,29 @@ CREATE TABLE IF NOT EXISTS colis (
     ON UPDATE CASCADE ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- Backfill du type de service sur les anciennes commandes.
+-- Migration prudente des anciennes commandes.
+-- On ne renseigne le type que lorsqu'une seule table enfant identifie le service.
+-- Les commandes sans enfant ou présentes dans les deux tables restent inchangées
+-- pour une vérification manuelle : aucune supposition ni perte de données.
 UPDATE commande c
 INNER JOIN course_taxi t ON t.id_commande = c.id_commande
+LEFT JOIN colis k ON k.id_commande = c.id_commande
 SET c.type_service = 'taxi'
-WHERE c.type_service IS NULL;
+WHERE c.type_service IS NULL AND k.id_commande IS NULL;
 
 UPDATE commande c
 INNER JOIN colis k ON k.id_commande = c.id_commande
+LEFT JOIN course_taxi t ON t.id_commande = c.id_commande
 SET c.type_service = 'colis'
-WHERE c.type_service IS NULL;
+WHERE c.type_service IS NULL AND t.id_commande IS NULL;
 
--- Migrer les anciens statuts spécialisés vers la source unique, puis supprimer
--- les colonnes redondantes. Le contrôle INFORMATION_SCHEMA permet les réimports.
+-- Migration des statuts uniquement pour les commandes dont le service est
+-- identifié sans ambiguïté. Les colonnes historiques restent présentes comme
+-- sauvegarde jusqu'à validation manuelle de toutes les données existantes.
 SET @migration_sql = IF(
   (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'course_taxi' AND COLUMN_NAME = 'statut_course') > 0,
-  'UPDATE commande c INNER JOIN course_taxi t ON t.id_commande = c.id_commande SET c.statut = t.statut_course, c.type_service = ''taxi'' WHERE c.type_service = ''taxi''',
+  'UPDATE commande c INNER JOIN course_taxi t ON t.id_commande = c.id_commande LEFT JOIN colis k ON k.id_commande = c.id_commande SET c.statut = t.statut_course WHERE c.type_service = ''taxi'' AND k.id_commande IS NULL AND t.statut_course IS NOT NULL',
   'SELECT 1'
 );
 PREPARE migration_stmt FROM @migration_sql; EXECUTE migration_stmt; DEALLOCATE PREPARE migration_stmt;
@@ -194,26 +201,14 @@ PREPARE migration_stmt FROM @migration_sql; EXECUTE migration_stmt; DEALLOCATE P
 SET @migration_sql = IF(
   (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'colis' AND COLUMN_NAME = 'statu_colis') > 0,
-  'UPDATE commande c INNER JOIN colis k ON k.id_commande = c.id_commande SET c.statut = k.statu_colis, c.type_service = ''colis'' WHERE c.type_service = ''colis''',
+  'UPDATE commande c INNER JOIN colis k ON k.id_commande = c.id_commande LEFT JOIN course_taxi t ON t.id_commande = c.id_commande SET c.statut = k.statu_colis WHERE c.type_service = ''colis'' AND t.id_commande IS NULL AND k.statu_colis IS NOT NULL',
   'SELECT 1'
 );
 PREPARE migration_stmt FROM @migration_sql; EXECUTE migration_stmt; DEALLOCATE PREPARE migration_stmt;
 
-SET @migration_sql = IF(
-  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
-   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'course_taxi' AND COLUMN_NAME = 'statut_course') > 0,
-  'ALTER TABLE course_taxi DROP COLUMN statut_course',
-  'SELECT 1'
-);
-PREPARE migration_stmt FROM @migration_sql; EXECUTE migration_stmt; DEALLOCATE PREPARE migration_stmt;
-
-SET @migration_sql = IF(
-  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
-   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'colis' AND COLUMN_NAME = 'statu_colis') > 0,
-  'ALTER TABLE colis DROP COLUMN statu_colis',
-  'SELECT 1'
-);
-PREPARE migration_stmt FROM @migration_sql; EXECUTE migration_stmt; DEALLOCATE PREPARE migration_stmt;
+-- Contrôle à effectuer avant une éventuelle suppression manuelle des anciennes
+-- colonnes : toutes les commandes doivent avoir un type et un statut cohérents.
+-- Voir database/README.md pour les requêtes de diagnostic.
 
 CREATE TABLE IF NOT EXISTS tarifs (
   id_tarif INT AUTO_INCREMENT PRIMARY KEY,
