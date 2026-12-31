@@ -80,14 +80,18 @@ class PaymentRepository
     {
         return 'SELECT p.id_paiement, p.id_commande, p.id_administrateur_validation, p.montant, '
             . 'p.type_paiement, p.mode_paiement, p.reference_transaction, p.statut_paiement, '
-            . 'p.date_paiement, p.date_validation, c.type_service AS commande_type_service, '
+            . 'p.date_paiement, p.date_validation, '
+            . "COALESCE(c.type_service, CASE "
+            . "WHEN EXISTS (SELECT 1 FROM course_taxi t WHERE t.id_commande = c.id_commande) THEN 'taxi' "
+            . "WHEN EXISTS (SELECT 1 FROM colis k WHERE k.id_commande = c.id_commande) THEN 'colis' "
+            . 'ELSE NULL END) AS commande_type_service, '
             . 'c.montant_estime AS commande_montant_estime, c.montant_final AS commande_montant_final, '
             . 'c.statut AS commande_statut, c.date_creation AS commande_date_creation, '
             . 'c.date_reservation AS commande_date_reservation, '
             . 'client.nom AS client_nom, client.prenom AS client_prenom, '
             . 'admin.nom AS administrateur_nom, admin.prenom AS administrateur_prenom '
             . 'FROM paiements p '
-            . 'INNER JOIN commandes c ON c.id_commande = p.id_commande '
+            . 'INNER JOIN commande c ON c.id_commande = p.id_commande '
             . 'INNER JOIN utilisateur client ON client.id_utilisateur = c.id_utilisateur '
             . 'LEFT JOIN utilisateur admin ON admin.id_utilisateur = p.id_administrateur_validation';
     }
