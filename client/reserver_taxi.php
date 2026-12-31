@@ -56,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (float) $applicableTariff['prix_base']
                 + (float) ($applicableTariff['prix_par_km'] ?? 0) * (float) $distance
             );
-            if ($tarif < 0 || $tarif > 9999999999) {
+            if ($tarif < 0 || $tarif > 999999999999) {
                 $erreurs[] = 'Le tarif calculé dépasse le montant autorisé.';
                 $tarif = null;
             }
