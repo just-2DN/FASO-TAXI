@@ -114,7 +114,7 @@ $drivers = $driversStatement->fetchAll();
 $accountsStatement = $pdo->prepare(
     'SELECT u.id_utilisateur, u.nom, u.prenom, u.telephone '
     . 'FROM utilisateurs u LEFT JOIN chauffeurs ch ON ch.id_utilisateur = u.id_utilisateur '
-    . 'WHERE u.role = :role AND ch.id_chauffeur IS NULL ORDER BY u.nom, u.prenom'
+    . "WHERE u.role = :role AND u.statut = 'actif' AND ch.id_chauffeur IS NULL ORDER BY u.nom, u.prenom"
 );
 $accountsStatement->execute(['role' => 'chauffeur']);
 $availableAccounts = $accountsStatement->fetchAll();
