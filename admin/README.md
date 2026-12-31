@@ -1,61 +1,45 @@
-# Espace d'administration — Membre 4
+# Espace d'administration — FASO-TAXI
 
 ## Accès
 
-L'espace est accessible depuis `/admin/`. Il réutilise directement la session du module commun :
-- `$_SESSION['id']` : identifiant de l'utilisateur connecté ;
-- `$_SESSION['role']` : doit être exactement `admin`.
-
-Le membre 4 ne crée pas de deuxième système d'authentification.
+L'espace /admin/ est réservé aux rôles administrateur et administrateur_secours. Il réutilise la session commune :
+- $_SESSION['id'] : identifiant utilisateurs.id_utilisateur ;
+- $_SESSION['role'] : rôle du compte.
 
 ## Pages
 
-- `index.php` : indicateurs du parc, des affectations, commandes et paiements.
-- `chauffeurs.php` : rattacher les informations de permis aux comptes chauffeur créés par le module commun.
-- `vehicules.php` : création, modification et consultation du parc.
-- `affectations.php` : affectation d'un véhicule à un chauffeur et fin d'affectation.
-- `tarifs.php` : gestion des tarifs.
-- `paiements.php` : consultation et validation/rejet des paiements.
+- index.php : indicateurs du parc, des affectations, commandes et paiements ;
+- utilisateurs.php : changement du rôle fonctionnel et du statut des comptes non administrateurs ;
+- chauffeurs.php : informations du permis et disponibilité du profil chauffeur ;
+- vehicules.php : parc de véhicules ;
+- affectations.php : affectation d'un véhicule à un profil chauffeur ;
+- tarifs.php : périodes et prix ;
+- paiements.php : validation ou rejet des déclarations.
 
-## Conventions communes respectées
+## Schéma à respecter
 
-Le module utilise les noms déjà employés par les autres membres :
-- table utilisateur : `utilisateur`, identifiant de session : `$_SESSION['id']` ;
-- table de réservation : `commande` (singulier), jamais `commandes` ;
-- course taxi : `course_taxi` ;
-- colis : `localite_retrait`, `Tel_destinataire`, `Description`.
+Les tables sont au pluriel : utilisateurs, commandes, courses_taxi, chauffeurs, vehicules, affectations_vehicules, colis, tarifs, paiements, incidents, notifications.
 
-`commande.type_service` distingue taxi et colis; `commande.statut` est l'unique
-état du service. `commande.id_tarif` et `montant_estime` conservent le tarif
-utilisé à la création.
+Les colonnes sont celles de l'export phpMyAdmin du 31/12/2026. En particulier :
+- commandes.id_chauffeur est un identifiant de compte utilisateur ;
+- affectations_vehicules.id_chauffeur est un identifiant de profil chauffeurs ;
+- commandes ne possède pas id_tarif ni id_vehicule ;
+- colis ne possède pas id_livreur ; le compte livreur est mémorisé dans commandes.id_chauffeur.
 
-Dans `commande.id_chauffeur`, les modules chauffeur utilisent l'identifiant du compte (`utilisateur.id_utilisateur`). Pour les affectations administratives, la table `chauffeurs` conserve un profil complémentaire contenant le permis. Son `id_chauffeur` identifie le profil d'affectation et n'est pas l'identifiant de session.
+Ces identifiants et relations ne sont pas interchangeables. Les détails sont dans database/README.md.
 
 ## Profil chauffeur et affectations
 
-Un compte doit d'abord exister dans `utilisateur` avec le rôle `chauffeur`. Un profil complémentaire dans `chauffeurs` est ensuite nécessaire pour enregistrer le numéro et la date de validité du permis. Le membre 4 utilise ces données pour empêcher l'affectation d'un chauffeur sans permis valide.
+Un compte doit exister dans utilisateurs avec le rôle chauffeur. Un profil dans chauffeurs conserve le numéro et la date de validité du permis. Une affectation exige un véhicule disponible, un permis valide et un profil dont la disponibilité est disponible. La création passe le chauffeur à occupe ; la fin de sa dernière affectation le libère, sauf s'il a été rendu indisponible par l'administration.
 
 ## Sécurité
 
-- Vérification du rôle administrateur.
+- Rôle administrateur vérifié côté serveur.
 - Jeton CSRF sur les formulaires de modification.
-- Identifiant administrateur lu depuis la session, jamais depuis le formulaire.
-- Échappement HTML des valeurs affichées.
+- Identifiant administrateur lu depuis la session.
+- Requêtes préparées et échappement HTML.
 - Erreurs SQL détaillées journalisées côté serveur, pas exposées à l'écran.
 
-## Base de données
+## Base de données et tests
 
-Importer `database.sql`. Le schéma conserve les tables et noms communs, et ajoute les tables du membre 4 : `chauffeurs`, `vehicules`, `affectations_vehicules`, `tarifs`, `paiements`.
-
-Le script SQL ajoute certaines colonnes manquantes et migre les anciens statuts
-taxi et colis vers `commande.statut` lorsque le service est identifié sans
-ambiguïté. Les anciennes colonnes `course_taxi.statut_course` et
-`colis.statu_colis` sont conservées : elles ne sont pas supprimées
-automatiquement. Toute suppression ultérieure exige une sauvegarde et une
-vérification manuelle des données, conformément à `database/README.md`.
-
-## Vérifications
-
-Le parcours complet est couvert par `tests/integration_journey_test.php` sur une
-base dédiée terminée par `_test`. Les prérequis sont documentés dans
-`database/README.md`.
+database.sql initialise une base neuve. Il ne migre pas automatiquement une base existante. Le parcours d'intégration utilise exclusivement la base faso_taxi_test et supprime ses données temporaires. Ne jamais l'exécuter sur la base réelle faso_taxi.

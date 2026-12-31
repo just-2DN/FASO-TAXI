@@ -1,5 +1,4 @@
 <?php
-// (à changer ici si les noms sont différents)
 define('COLIS_PAGE_LOGIN', '../connexion.php');
 define('COLIS_PAGE_LOGOUT', '../deconnexion.php');
 
@@ -37,8 +36,10 @@ function colis_afficher_message() {
     }
 }
 function colis_statut_texte($statut) {
-    if ($statut == 'en_attente') {
-        return 'En attente';
+    if ($statut == 'en_attente_paiement') {
+        return 'En attente de paiement';
+    } elseif ($statut == 'en_attente_validation') {
+        return 'En attente de validation';
     } elseif ($statut == 'acceptee') {
         return 'Acceptée';
     } elseif ($statut == 'refusee') {
@@ -47,6 +48,8 @@ function colis_statut_texte($statut) {
         return 'Récupéré - en cours de livraison';
     } elseif ($statut == 'terminee') {
         return 'Livré';
+    } elseif ($statut == 'annulee') {
+        return 'Annulée';
     }
     return $statut;
 }

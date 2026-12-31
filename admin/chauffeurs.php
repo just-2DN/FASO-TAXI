@@ -16,6 +16,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($numeroPermis === '' || strlen($numeroPermis) > 50) {
             throw new InvalidArgumentException('Le numéro de permis est obligatoire (50 caractères maximum).');
         }
+        $availability = $_POST['statut_disponibilite'] ?? 'indisponible';
+        if (!is_string($availability) || !in_array($availability, ['disponible', 'indisponible'], true)) {
+            throw new InvalidArgumentException('Statut de disponibilité invalide.');
+        }
         $date = DateTime::createFromFormat('!Y-m-d', $dateValidite);
         if ($date === false || $date->format('Y-m-d') !== $dateValidite) {
             throw new InvalidArgumentException('La date de validité du permis est invalide.');
@@ -28,15 +32,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $statement = $pdo->prepare(
-                'INSERT INTO chauffeurs (id_utilisateur, numero_permis, date_validite_permis) '
-                . 'SELECT u.id_utilisateur, :numero_permis, :date_validite_permis '
-                . 'FROM utilisateur u '
+                'INSERT INTO chauffeurs (id_utilisateur, numero_permis, date_validite_permis, statut_disponibilite) '
+                . 'SELECT u.id_utilisateur, :numero_permis, :date_validite_permis, :statut_disponibilite '
+                . 'FROM utilisateurs u '
                 . 'WHERE u.id_utilisateur = :id_utilisateur AND u.role = :role '
                 . 'AND NOT EXISTS (SELECT 1 FROM chauffeurs ch WHERE ch.id_utilisateur = u.id_utilisateur)'
             );
             $statement->execute([
                 'numero_permis' => $numeroPermis,
                 'date_validite_permis' => $dateValidite,
+                'statut_disponibilite' => $availability,
                 'id_utilisateur' => $userId,
                 'role' => 'chauffeur',
             ]);
@@ -52,13 +57,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $statement = $pdo->prepare(
                 'UPDATE chauffeurs ch '
-                . 'INNER JOIN utilisateur u ON u.id_utilisateur = ch.id_utilisateur '
-                . 'SET ch.numero_permis = :numero_permis, ch.date_validite_permis = :date_validite_permis '
+                . 'INNER JOIN utilisateurs u ON u.id_utilisateur = ch.id_utilisateur '
+                . 'SET ch.numero_permis = :numero_permis, ch.date_validite_permis = :date_validite_permis, '
+                . "ch.statut_disponibilite = CASE WHEN EXISTS (SELECT 1 FROM affectations_vehicules a "
+                . "WHERE a.id_chauffeur = ch.id_chauffeur AND a.statut = 'active') "
+                . "THEN 'occupe' ELSE :statut_disponibilite END "
                 . 'WHERE ch.id_chauffeur = :id_chauffeur AND u.role = :role'
             );
             $statement->execute([
                 'numero_permis' => $numeroPermis,
                 'date_validite_permis' => $dateValidite,
+                'statut_disponibilite' => $availability,
                 'id_chauffeur' => $driverId,
                 'role' => 'chauffeur',
             ]);
@@ -84,9 +93,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $edit = null;
 if (isset($_GET['edit'])) {
     $statement = $pdo->prepare(
-        'SELECT ch.id_chauffeur, ch.id_utilisateur, ch.numero_permis, ch.date_validite_permis, '
-        . 'u.nom, u.prenom, u.tel '
-        . 'FROM chauffeurs ch INNER JOIN utilisateur u ON u.id_utilisateur = ch.id_utilisateur '
+        'SELECT ch.id_chauffeur, ch.id_utilisateur, ch.numero_permis, ch.date_validite_permis, ch.statut_disponibilite, '
+        . 'u.nom, u.prenom, u.telephone '
+        . 'FROM chauffeurs ch INNER JOIN utilisateurs u ON u.id_utilisateur = ch.id_utilisateur '
         . 'WHERE ch.id_chauffeur = :id AND u.role = :role'
     );
     $statement->execute(['id' => (int) $_GET['edit'], 'role' => 'chauffeur']);
@@ -94,18 +103,18 @@ if (isset($_GET['edit'])) {
 }
 
 $driversStatement = $pdo->prepare(
-    'SELECT u.id_utilisateur, u.nom, u.prenom, u.tel, '
+    'SELECT u.id_utilisateur, u.nom, u.prenom, u.telephone, '
     . 'ch.id_chauffeur, ch.numero_permis, ch.date_validite_permis, ch.statut_disponibilite '
-    . 'FROM utilisateur u LEFT JOIN chauffeurs ch ON ch.id_utilisateur = u.id_utilisateur '
+    . 'FROM utilisateurs u LEFT JOIN chauffeurs ch ON ch.id_utilisateur = u.id_utilisateur '
     . 'WHERE u.role = :role ORDER BY u.nom, u.prenom'
 );
 $driversStatement->execute(['role' => 'chauffeur']);
 $drivers = $driversStatement->fetchAll();
 
 $accountsStatement = $pdo->prepare(
-    'SELECT u.id_utilisateur, u.nom, u.prenom, u.tel '
-    . 'FROM utilisateur u LEFT JOIN chauffeurs ch ON ch.id_utilisateur = u.id_utilisateur '
-    . 'WHERE u.role = :role AND ch.id_chauffeur IS NULL ORDER BY u.nom, u.prenom'
+    'SELECT u.id_utilisateur, u.nom, u.prenom, u.telephone '
+    . 'FROM utilisateurs u LEFT JOIN chauffeurs ch ON ch.id_utilisateur = u.id_utilisateur '
+    . "WHERE u.role = :role AND u.statut = 'actif' AND ch.id_chauffeur IS NULL ORDER BY u.nom, u.prenom"
 );
 $accountsStatement->execute(['role' => 'chauffeur']);
 $availableAccounts = $accountsStatement->fetchAll();
@@ -121,7 +130,7 @@ admin_layout_start('Profils chauffeurs');
             <input type="hidden" name="action" value="update">
             <input type="hidden" name="id_chauffeur" value="<?= h($edit['id_chauffeur']) ?>">
             <label>Chauffeur
-                <input value="<?= h($edit['prenom'] . ' ' . $edit['nom'] . ' · ' . $edit['tel']) ?>" readonly>
+                <input value="<?= h($edit['prenom'] . ' ' . $edit['nom'] . ' · ' . $edit['telephone']) ?>" readonly>
             </label>
         <?php else: ?>
             <input type="hidden" name="action" value="create">
@@ -129,7 +138,7 @@ admin_layout_start('Profils chauffeurs');
                 <select name="id_utilisateur" required>
                     <option value="">Choisir un compte</option>
                     <?php foreach ($availableAccounts as $account): ?>
-                        <option value="<?= h($account['id_utilisateur']) ?>"><?= h($account['prenom'] . ' ' . $account['nom'] . ' · ' . $account['tel']) ?></option>
+                        <option value="<?= h($account['id_utilisateur']) ?>"><?= h($account['prenom'] . ' ' . $account['nom'] . ' · ' . $account['telephone']) ?></option>
                     <?php endforeach; ?>
                 </select>
             </label>
@@ -139,6 +148,12 @@ admin_layout_start('Profils chauffeurs');
         </label>
         <label>Date de validité du permis
             <input type="date" name="date_validite_permis" required value="<?= h($edit['date_validite_permis'] ?? '') ?>">
+        </label>
+        <label>Disponibilité
+            <select name="statut_disponibilite" required>
+                <option value="disponible" <?= ($edit['statut_disponibilite'] ?? 'indisponible') === 'disponible' ? 'selected' : '' ?>>Disponible</option>
+                <option value="indisponible" <?= ($edit['statut_disponibilite'] ?? 'indisponible') === 'indisponible' ? 'selected' : '' ?>>Indisponible</option>
+            </select>
         </label>
         <button type="submit"><?= $edit ? 'Enregistrer les modifications' : 'Créer le profil chauffeur' ?></button>
         <?php if ($edit): ?><a href="chauffeurs.php">Annuler</a><?php endif; ?>
@@ -153,7 +168,7 @@ admin_layout_start('Profils chauffeurs');
         <?php foreach ($drivers as $driver): ?>
             <tr>
                 <td><?= h($driver['prenom'] . ' ' . $driver['nom']) ?></td>
-                <td><?= h($driver['tel']) ?></td>
+                <td><?= h($driver['telephone']) ?></td>
                 <td><?= h($driver['numero_permis'] ?? 'Profil à compléter') ?></td>
                 <td><?= h($driver['date_validite_permis'] ?? '—') ?></td>
                 <td><?= h($driver['statut_disponibilite'] ?? '—') ?></td>

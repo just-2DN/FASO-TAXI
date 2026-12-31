@@ -119,6 +119,19 @@ final class AssignmentRepository implements AssignmentRepositoryInterface
             if ($updateVehicle->rowCount() !== 1) {
                 throw new VehicleUnavailableForAssignmentException('Le véhicule n’est plus disponible.');
             }
+
+            $updateDriver = $this->pdo->prepare(
+                'UPDATE chauffeurs SET statut_disponibilite = :occupe '
+                . 'WHERE id_chauffeur = :id_chauffeur AND statut_disponibilite = :disponible'
+            );
+            $updateDriver->execute([
+                'occupe' => 'occupe',
+                'id_chauffeur' => $driverId,
+                'disponible' => 'disponible',
+            ]);
+            if ($updateDriver->rowCount() !== 1) {
+                throw new DriverUnavailableForAssignmentException('Le chauffeur n’est plus disponible.');
+            }
             return $assignmentId;
         });
     }
@@ -196,6 +209,17 @@ final class AssignmentRepository implements AssignmentRepositoryInterface
                     'affecte' => 'affecte',
                 ]);
             }
+            if (!$this->hasActiveForDriver((int) $assignment['id_chauffeur'])) {
+                $releaseDriver = $this->pdo->prepare(
+                    'UPDATE chauffeurs SET statut_disponibilite = :disponible '
+                    . 'WHERE id_chauffeur = :id_chauffeur AND statut_disponibilite = :occupe'
+                );
+                $releaseDriver->execute([
+                    'disponible' => 'disponible',
+                    'id_chauffeur' => (int) $assignment['id_chauffeur'],
+                    'occupe' => 'occupe',
+                ]);
+            }
         });
     }
 
@@ -210,8 +234,10 @@ final class AssignmentRepository implements AssignmentRepositoryInterface
     private function lockDriver(int $driverId): ?array
     {
         $statement = $this->pdo->prepare(
-            'SELECT id_chauffeur, statut_disponibilite, date_validite_permis, CURRENT_DATE() AS date_du_jour '
-            . 'FROM chauffeurs WHERE id_chauffeur = :id_chauffeur FOR UPDATE'
+            'SELECT ch.id_chauffeur, ch.statut_disponibilite, ch.date_validite_permis, '
+            . 'u.statut AS statut_compte, CURRENT_DATE() AS date_du_jour '
+            . 'FROM chauffeurs ch INNER JOIN utilisateurs u ON u.id_utilisateur = ch.id_utilisateur '
+            . 'WHERE ch.id_chauffeur = :id_chauffeur FOR UPDATE'
         );
         $statement->execute(['id_chauffeur' => $driverId]);
         $driver = $statement->fetch();

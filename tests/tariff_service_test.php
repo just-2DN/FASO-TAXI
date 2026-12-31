@@ -75,12 +75,12 @@ assertTariffTest(
 );
 
 $maximumAmounts = $validator->validate(array_merge($validTariff, [
-    'prix_base' => '9999999999',
-    'prix_par_km' => '9999999999',
+    'prix_base' => '999999999999',
+    'prix_par_km' => '999999999999',
 ]));
 assertTariffTest(
     $maximumAmounts['errors'] === [],
-    'Les montants entiers à la limite de DECIMAL(12,2) doivent être acceptés.'
+    'Les montants entiers à la limite de DECIMAL(12,0) doivent être acceptés.'
 );
 
 $filterValidation = $validator->validateFilters('colis', 'inactif');

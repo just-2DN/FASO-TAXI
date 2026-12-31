@@ -44,8 +44,8 @@ final class CustomerPaymentService
             if ($order === false) {
                 throw new CustomerPaymentException('Commande introuvable.');
             }
-            if (!in_array($order['statut'], ['acceptee', 'en_cours', 'terminee'], true)) {
-                throw new CustomerPaymentException('La commande doit être acceptée avant tout paiement.');
+            if (!in_array($order['statut'], ['en_attente_paiement', 'en_attente_validation', 'acceptee', 'en_cours', 'terminee'], true)) {
+                throw new CustomerPaymentException('La commande doit être dans un état autorisant la déclaration du paiement.');
             }
 
             $total = (int) round((float) ($order['montant_final'] ?? $order['montant_estime']));
@@ -125,7 +125,7 @@ final class CustomerPaymentService
             . "SUM(CASE WHEN statut_paiement = 'en_attente' THEN 1 ELSE 0 END) AS paiements_en_attente "
             . 'FROM paiements GROUP BY id_commande'
             . ') p ON p.id_commande = c.id_commande '
-            . "WHERE c.id_client = :client_id AND c.statut IN ('acceptee', 'en_cours', 'terminee') "
+            . "WHERE c.id_client = :client_id AND c.statut IN ('en_attente_paiement', 'en_attente_validation', 'acceptee', 'en_cours', 'terminee') "
             . 'ORDER BY c.date_creation DESC'
         );
         $statement->execute(['client_id' => $clientId]);

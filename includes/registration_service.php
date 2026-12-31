@@ -33,8 +33,8 @@ final class RegistrationService
     public function register(array $input): int
     {
         $errors = [];
-        $nom = $this->requiredText($input['nom'] ?? null, 'nom', 50, $errors);
-        $prenom = $this->requiredText($input['prenom'] ?? null, 'prenom', 80, $errors);
+        $nom = $this->requiredText($input['nom'] ?? null, 'nom', 100, $errors);
+        $prenom = $this->requiredText($input['prenom'] ?? null, 'prenom', 100, $errors);
         $tel = $this->requiredText($input['tel'] ?? null, 'tel', 20, $errors);
         $email = $input['email'] ?? '';
         $password = $input['mot_de_passe'] ?? null;
@@ -44,7 +44,7 @@ final class RegistrationService
         }
         if (
             !is_string($email)
-            || ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100))
+            || ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email, 'UTF-8') > 150))
         ) {
             $errors['email'] = 'L’adresse e-mail est invalide.';
         }

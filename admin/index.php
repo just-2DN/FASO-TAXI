@@ -5,7 +5,7 @@ $available = $pdo->query("SELECT COUNT(*) FROM vehicules WHERE statut='disponibl
 $assignments = $pdo->query("SELECT COUNT(*) FROM affectations_vehicules WHERE statut='active'")->fetchColumn();
 $pending = $pdo->query("SELECT COUNT(*) FROM paiements WHERE statut_paiement='en_attente'")->fetchColumn();
 $revenue = $pdo->query("SELECT COALESCE(SUM(montant),0) FROM paiements WHERE statut_paiement='valide'")->fetchColumn();
-$orders = $pdo->query("SELECT COUNT(*) FROM commande")->fetchColumn();
+$orders = $pdo->query("SELECT COUNT(*) FROM commandes")->fetchColumn();
 admin_layout_start('Tableau de bord');
 ?>
 <section class="cards">

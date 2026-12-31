@@ -1,152 +1,94 @@
 # Base de données FASO-TAXI
 
-## Conventions communes
+## Source de vérité
 
-Le schéma conserve les conventions utilisées par les modules :
+Le schéma de référence est le dump phpMyAdmin de la base réelle `faso_taxi`
+fourni le 31 décembre 2026. Le fichier `database.sql` a été réaligné sur ce
+schéma. Les noms et types ci-dessous sont contractuels.
 
-- `utilisateur` (singulier), avec `id_utilisateur`, `nom`, `prenom`, `tel`, `email`, `mot_de_passe` et `role` ;
-- `commande` (singulier), avec l'identifiant `id_commande` ;
-- `course_taxi` ;
-- `colis.localite_retrait`, `colis.Tel_destinataire` et `colis.Description` ;
-- sessions `$_SESSION['id']` et `$_SESSION['role']`.
+Tables : `utilisateurs`, `commandes`, `chauffeurs`, `vehicules`,
+`affectations_vehicules`, `courses_taxi`, `colis`, `tarifs`,
+`paiements`, `incidents`, `notifications`.
 
-`commande.type_service` (`taxi` ou `colis`) identifie le type de commande et
-`commande.statut` est la référence commune pour suivre son état. Les tables
-`course_taxi` et `colis` stockent uniquement les informations propres à chaque
-service.
+## Relations importantes
 
-Les anciennes colonnes `course_taxi.statut_course` et `colis.statu_colis`, si
-elles existent dans une ancienne base, sont conservées par le script actuel.
-Leur migration vers `commande.statut` n'est effectuée que lorsqu'une seule table
-enfant permet d'identifier sans ambiguïté le service. Elles ne sont donc pas
-supprimées automatiquement.
+- `commandes.id_client` → `utilisateurs.id_utilisateur`.
+- `commandes.id_chauffeur` → `utilisateurs.id_utilisateur`. Cette colonne
+  contient l'identifiant du compte chauffeur ou livreur.
+- `chauffeurs.id_utilisateur` → `utilisateurs.id_utilisateur`.
+- `affectations_vehicules.id_chauffeur` → `chauffeurs.id_chauffeur`.
+- `affectations_vehicules.id_vehicule` → `vehicules.id_vehicule`.
+- `courses_taxi.id_commande` → `commandes.id_commande`.
+- `colis.id_commande` → `commandes.id_commande`.
+- `paiements.id_commande` → `commandes.id_commande`.
+- `paiements.id_administrateur_validation` → `utilisateurs.id_utilisateur`.
 
-Le membre 4 n'impose pas de renommage des tables ou colonnes utilisées par les
-autres modules.
+Attention : `commandes.id_chauffeur` et
+`affectations_vehicules.id_chauffeur` ne représentent pas le même identifiant.
+Le premier est un compte utilisateur ; le second est un profil de la table
+`chauffeurs`.
 
-## Source SQL à utiliser
+## Limites structurelles confirmées
 
-`database.sql` est le script de référence pour l'installation et les migrations
-prévues par le projet. Aucun autre fichier SQL ne doit être importé.
+Le schéma réel ne contient pas :
+- `commandes.id_tarif` : le tarif est utilisé pour calculer
+  `commandes.montant_estime`, mais son identifiant n'est pas conservé ;
+- `commandes.id_vehicule` : le véhicule actif est déterminé par
+  `affectations_vehicules`, sans rattachement direct à une commande ;
+- `colis.id_livreur` : le livreur affecté est enregistré dans
+  `commandes.id_chauffeur`.
 
-Aucun fichier SQL n'est exécuté automatiquement par l'application PHP.
-
-## Tables complémentaires du membre 4
-
-- `chauffeurs` : profil administratif lié à un compte existant de `utilisateur`
-  ayant le rôle `chauffeur`, notamment pour enregistrer les informations du permis ;
-- `vehicules` et `affectations_vehicules` ;
-- `tarifs` ;
-- `paiements`.
-
-Attention aux deux identifiants chauffeur :
-
-- `commande.id_chauffeur` référence `utilisateur.id_utilisateur`, c'est-à-dire
-  le compte utilisateur ;
-- `affectations_vehicules.id_chauffeur` référence
-  `chauffeurs.id_chauffeur`, c'est-à-dire le profil administratif du chauffeur.
-
-Ces identifiants ne sont pas interchangeables.
+Ne pas écrire de requête vers ces colonnes absentes. Toute évolution qui les
+ajouterait nécessiterait une décision d'équipe et une migration dédiée.
 
 ## Installation
 
-1. Démarrer Apache et MySQL dans Wamp.
-2. Ouvrir phpMyAdmin.
-3. Importer `database.sql`.
-4. Vérifier les tables communes et les tables complémentaires.
-5. Adapter le DSN et les identifiants dans `config/database.php` pour
-   l'environnement local.
+1. Créer une base vide `faso_taxi` ou une base de test séparée.
+2. Importer `database.sql` une seule fois.
+3. Configurer les variables `FASO_TAXI_DB_HOST`,
+   `FASO_TAXI_DB_PORT`, `FASO_TAXI_DB_NAME`, `FASO_TAXI_DB_USER` et
+   `FASO_TAXI_DB_PASSWORD`.
+4. En local WAMP, à défaut de variables, la connexion utilise
+   `127.0.0.1:3306`, base `faso_taxi`, utilisateur `root` et mot de passe vide.
 
-Le script ne supprime aucune table ni ligne. Pour les anciennes installations,
-il peut ajouter certaines colonnes complémentaires et reprendre les informations
-de service et de statut lorsque les données permettent une migration non ambiguë.
-Les anciennes colonnes de statut spécialisées sont conservées : leur suppression
-nécessite une vérification et une opération manuelle après sauvegarde.
+**Important :** `CREATE TABLE IF NOT EXISTS` ne transforme pas une table
+existante. Le fichier `database.sql` sert à initialiser une base neuve ; il
+ne doit pas être utilisé comme migration automatique d'une base déjà utilisée.
+Pour une base existante, sauvegarder puis comparer la structure avant toute
+migration manuelle. Aucun test automatisé ne doit être lancé sur la base réelle.
 
-**Limite importante :** `CREATE TABLE IF NOT EXISTS` ne modifie pas la structure
-d'une table déjà existante. Le script principal ne met donc pas automatiquement
-à niveau toutes les colonnes d'une ancienne version. Les lignes existantes sont
-conservées ; si une commande référence un véhicule ou un tarif inexistant, MySQL
-peut signaler une incohérence lors de l'ajout d'une contrainte. Il faut examiner
-la structure réelle et les données de la base avant d'appliquer une migration
-sur une base déjà utilisée.
+## Statuts de commande
 
-Les tables existantes `course_taxi` et `colis` ne sont pas renommées ni
-recréées par cette documentation. Ne supprimez aucune ancienne colonne avant
-d'avoir contrôlé les données et vérifié la migration.
+Valeurs possibles :
+- `en_attente_paiement`
+- `en_attente_validation`
+- `acceptee`
+- `en_cours`
+- `terminee`
+- `annulee`
+- `refusee`
 
-## Règles d'intégration
+Le paiement déclaré commence en attente. Lorsqu'un administrateur le valide,
+une commande encore en `en_attente_paiement` passe à
+`en_attente_validation`. Le chauffeur ou le livreur peut ensuite accepter la
+commande. Les transitions de service restent dans `commandes.statut`.
 
-- Les comptes chauffeurs sont créés par le module commun. L'administration du
-  membre 4 complète leur profil de permis dans `admin/chauffeurs.php`.
-- Une affectation exige un profil chauffeur, un permis valide et un véhicule
-  disponible.
-- Le statut du compte chauffeur n'est pas modifié automatiquement par le module
-  d'affectation.
-- Les tarifs sont administrés par le membre 4. Pour un même service, deux tarifs
-  actifs ne peuvent pas couvrir des périodes qui se chevauchent ; les bornes de
-  période sont inclusives. Un tarif dont la date de fin est passée ne peut pas
-  être réactivé.
-- Les réservations sélectionnent le tarif actif correspondant au service et à la
-  date souhaitée. `commande.id_tarif` conserve le tarif appliqué et
-  `montant_estime` conserve le prix calculé.
-- L'état du service est exclusivement suivi dans `commande.statut`. La décision
-  de paiement reste dans `paiements.statut_paiement` et ne remplace pas l'état
-  de la course ou de la livraison.
+## Paiements
 
-## Parcours d'intégration automatisé
+- Valeurs de `paiements.statut_paiement` : `en_attente`, `valide`, `rejete`.
+- Valeurs de `paiements.type_paiement` : `acompte`, `solde`, `total`.
+- Référence de transaction : 100 caractères maximum.
+- Taxi : acompte de 50 % (arrondi au franc supérieur), solde après la course.
+- Colis : paiement total avant validation de la demande.
+- Il s'agit d'une déclaration contrôlée manuellement, pas d'une intégration
+  directe à une API Mobile Money.
 
-Le script `tests/integration_journey_test.php` vérifie plusieurs éléments du
-parcours métier sur une base dédiée : validation et inscription, création et
-sélection de tarifs, affectation d'un véhicule à un chauffeur, création de
-commandes taxi et colis, utilisation des services de paiement et validation
-administrative des paiements.
+## Tests
 
-**Ce script n'est pas un test complet de bout en bout via HTTP.** Certaines
-transitions de commande (acceptation, démarrage et terminaison de course ou de
-livraison) sont simulées par des requêtes SQL directes. Les handlers HTTP et
-l'ensemble des interfaces ne sont donc pas exécutés par ce parcours.
+La base d'intégration doit s'appeler exactement `faso_taxi_test`. Définir
+`FASO_TAXI_TEST_DSN`, `FASO_TAXI_TEST_USER` et
+`FASO_TAXI_TEST_PASSWORD`. Le test refuse tout autre nom de base.
 
-Le test exige une base dédiée dont le nom se termine par `_test`. Il crée des
-données temporaires et tente de les nettoyer à la fin de l'exécution.
-
-Définir `FASO_TAXI_TEST_DSN`, `FASO_TAXI_TEST_USER` et
-`FASO_TAXI_TEST_PASSWORD`, puis exécuter :
-
-```powershell
-php tests\\integration_journey_test.php
-```
-
-Le script refuse un DSN qui ne pointe pas vers une base `_test`. Utilisez
-uniquement une base de test dédiée et vérifiez qu'elle ne contient aucune donnée
-à conserver avant l'exécution.
-
-## Migration prudente des anciennes commandes
-
-Le script principal ne supprime pas automatiquement les colonnes historiques
-`course_taxi.statut_course` et `colis.statu_colis`. Il ne migre que les lignes
-pour lesquelles une seule table enfant permet d'identifier le service. Les
-commandes sans table enfant ou présentes dans les deux tables doivent être
-contrôlées avant toute correction manuelle.
-
-Pour repérer les commandes dont le type est absent ou dont les deux tables
-enfants sont renseignées, exécuter :
-
-```sql
-SELECT c.id_commande, c.type_service, t.id_commande AS taxi,
-       k.id_commande AS colis, c.statut
-FROM commande c
-LEFT JOIN course_taxi t ON t.id_commande = c.id_commande
-LEFT JOIN colis k ON k.id_commande = c.id_commande
-WHERE c.type_service IS NULL
-   OR (t.id_commande IS NOT NULL AND k.id_commande IS NOT NULL);
-```
-
-Avant toute suppression ultérieure des colonnes historiques :
-
-1. effectuer une sauvegarde vérifiée de la base ;
-2. examiner toutes les lignes retournées par la requête ;
-3. résoudre les cas absents ou ambigus ;
-4. comparer les statuts historiques avec `commande.statut` ;
-5. ne supprimer les anciennes colonnes qu'après validation explicite.
-
+Le parcours d'intégration crée puis supprime des données temporaires : ne
+l'exécuter que sur une base dédiée, fraîche et jetable, jamais sur `faso_taxi`.
+Le script a été réaligné sur le schéma présent. Il n'a toutefois pas été exécuté : la base dédiée doit d'abord être créée et configurée.

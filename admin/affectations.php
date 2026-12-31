@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Location: affectations.php'); exit;
 }
 $vehicles=(new VehicleRepository($pdo))->findAll('', 'disponible');
-$drivers=$pdo->query("SELECT ch.id_chauffeur,u.nom,u.prenom,ch.numero_permis,ch.date_validite_permis FROM chauffeurs ch JOIN utilisateur u ON u.id_utilisateur=ch.id_utilisateur WHERE ch.statut_disponibilite='disponible' ORDER BY u.nom,u.prenom")->fetchAll();
+$drivers=$pdo->query("SELECT ch.id_chauffeur,u.nom,u.prenom,ch.numero_permis,ch.date_validite_permis FROM chauffeurs ch JOIN utilisateurs u ON u.id_utilisateur=ch.id_utilisateur WHERE ch.statut_disponibilite='disponible' ORDER BY u.nom,u.prenom")->fetchAll();
 $rows=$assignmentService->list();
 admin_layout_start('Affectations véhicules / chauffeurs');
 ?>

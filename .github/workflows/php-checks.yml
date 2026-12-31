@@ -1,0 +1,57 @@
+name: PHP checks
+
+on:
+  pull_request:
+  push:
+    branches:
+      - utilisateurs
+      - main
+      - 'fix/**'
+
+jobs:
+  php-lint-and-integration:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.0'
+          extensions: mbstring, pdo_mysql
+          coverage: none
+
+      - name: Lint PHP files
+        run: |
+          find . -type f -name '*.php' -not -path './vendor/*' -print0 \
+            | xargs -0 -n1 php -l
+
+      - name: Create isolated integration database
+        run: |
+          mysql --host=127.0.0.1 --user=root --password=root \
+            -e "CREATE DATABASE faso_taxi_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+          sed \
+            -e 's/CREATE DATABASE IF NOT EXISTS faso_taxi/CREATE DATABASE IF NOT EXISTS faso_taxi_test/' \
+            -e 's/USE faso_taxi;/USE faso_taxi_test;/' \
+            database.sql | mysql --host=127.0.0.1 --user=root --password=root
+
+      - name: Run isolated integration journey
+        env:
+          FASO_TAXI_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=faso_taxi_test;charset=utf8mb4
+          FASO_TAXI_TEST_USER: root
+          FASO_TAXI_TEST_PASSWORD: root
+        run: php tests/integration_journey_test.php

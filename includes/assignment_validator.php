@@ -78,7 +78,9 @@ final class AssignmentValidator
             $errors['vehicle_status'] = 'Le véhicule n’est pas disponible.';
         }
 
-        if ($driverHasActiveAssignment) {
+        if (($driver['statut_compte'] ?? 'actif') !== 'actif') {
+            $errors['driver_status'] = 'Le compte utilisateur du chauffeur n’est pas actif.';
+        } elseif ($driverHasActiveAssignment) {
             $errors['driver_active'] = 'Le chauffeur possède déjà une affectation active.';
         } elseif (($driver['statut_disponibilite'] ?? null) !== 'disponible') {
             $errors['driver_status'] = 'Le chauffeur n’est pas disponible.';

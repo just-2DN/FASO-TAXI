@@ -1,106 +1,65 @@
-# Plan d'intégration commun — FASO-TAXI
+# Plan d'intégration FASO-TAXI — alignement sur la base réelle
 
-> Statut : les contrats métier ci-dessous sont intégrés dans `database.sql`; cette page conserve les décisions de cadrage prises pendant l'intégration.
+> État de référence : export phpMyAdmin de `faso_taxi` du 31/12/2026.
+> Les conventions au singulier présentes dans les anciens fichiers de
+> cadrage ne sont plus valides pour cette branche.
 
-## 1. Objectif
-
-Réunir les travaux des membres dans une base MySQL unique, cohérente et testable, sans casser les modules déjà développés.
+## Responsabilités fonctionnelles
 
 - Membre 1 : comptes, authentification, rôles et sessions.
 - Membre 2 : commandes et courses taxi.
 - Membre 3 : colis et livraisons.
-- Membre 4 : administration, véhicules, affectations, tarifs et paiements.
+- Membre 4 : véhicules, affectations, tarifs, paiements et administration.
 
-## 2. État observé lors du cadrage initial
+## Convention de schéma obligatoire
 
-- `main` contient actuellement le README initial.
-- `utilisateurs` contient l'authentification et un `database.sql` qui crée la table `utilisateur` (singulier).
-- `feat/affectations-membre4` contient les repositories, services, validateurs et tests des modules du membre 4.
-- Les modules du membre 4 utilisent notamment `utilisateurs`, `chauffeurs`, `vehicules`, `affectations_vehicules`, `tarifs`, `paiements` et `commandes`.
+Les tables sont au pluriel : `utilisateurs`, `commandes`,
+`courses_taxi`, `chauffeurs`, `vehicules`,
+`affectations_vehicules`, `colis`, `tarifs`, `paiements`,
+`incidents`, `notifications`.
 
-Le conflit `utilisateur` / `utilisateurs` est réel. Le SQL de la branche `utilisateurs` ne suffit pas à exécuter tous les modules métier.
+Les noms de colonnes sont ceux de l'export SQL. Exemples importants :
+`utilisateurs.telephone`, `commandes.id_client`,
+`courses_taxi.lieu_depart`, `colis.adresse_recuperation`,
+`colis.telephone_destinataire`.
 
-## 3. Convention de schéma retenue
+## Relations à respecter
 
-| Domaine | Table cible | Propriétaire fonctionnel |
-|---|---|---|
-| Comptes | `utilisateur` | Membre 1 |
-| Chauffeurs | `chauffeurs` | Membres 1 et 4 |
-| Véhicules | `vehicules` | Membre 4 |
-| Affectations | `affectations_vehicules` | Membre 4 |
-| Commandes | `commande` | Membres 2 et 3 |
-| Courses taxi | `course_taxi` | Membre 2 |
-| Colis | `colis` | Membre 3 |
-| Tarifs | `tarifs` | Membre 4 |
-| Paiements | `paiements` | Membre 4 |
-| Incidents | `incidents` | À coordonner |
-| Notifications | `notifications` | À coordonner |
+- `commandes.id_client` et `commandes.id_chauffeur` sont des identifiants
+  de comptes de `utilisateurs`.
+- `affectations_vehicules.id_chauffeur` est un identifiant de profil
+  `chauffeurs`.
+- `commandes.id_chauffeur` sert aussi à mémoriser le compte du livreur pour
+  une commande colis.
+- Le véhicule d'un chauffeur est déterminé par son affectation active.
 
-Règles à préserver :
-- Utiliser InnoDB, des clés primaires explicites et des clés étrangères cohérentes.
-- Définir précisément types, valeurs ENUM, nullabilité et règles de suppression.
-- Garder une seule table de comptes et un seul identifiant utilisateur de référence.
-- Définir et documenter la relation entre chauffeur et compte utilisateur.
-- Ne pas ajouter de colonne ou de table pour satisfaire un module sans accord de son propriétaire.
-- Indexer les clés étrangères et les champs fréquemment filtrés.
-- Documenter le fuseau horaire et adopter un format de date/heure cohérent.
+## Flux de commande et paiement
 
-## 4. Contrats d'intégration
+1. Une réservation taxi ou une demande colis est créée avec le statut
+   `en_attente_paiement`.
+2. Le client déclare le paiement correspondant.
+3. L'administration valide ou rejette chaque déclaration.
+4. Lorsqu'un paiement est validé, une commande encore en
+   `en_attente_paiement` passe à `en_attente_validation`.
+5. Le chauffeur ou livreur accepte la demande.
+6. Le service passe par `acceptee`, puis `en_cours`, puis `terminee`.
+7. Taxi : acompte puis solde après la course. Colis : paiement total.
 
-### Authentification et administration
-- Les modules d'administration utilisent la session créée par le module du membre 1.
-- L'identifiant de l'administrateur est lu côté serveur depuis la session, jamais depuis un champ contrôlé par le navigateur.
-- Les pages d'administration vérifient le rôle côté serveur avant toute lecture ou mutation.
+## Limites de schéma
 
-### Véhicules et affectations
-- Statuts véhicule attendus : `disponible`, `affecte`, `maintenance`, `hors_service`.
-- Une seule affectation active par véhicule et par chauffeur.
-- Une affectation vérifie disponibilité, validité du permis et existence des ressources.
-- La fin d'une affectation ne doit pas écraser `maintenance` ou `hors_service`.
-- Les opérations critiques restent transactionnelles et verrouillent les ressources dans un ordre constant.
+L'export ne contient pas `commandes.id_tarif`,
+`commandes.id_vehicule`, ni `colis.id_livreur`. Ne pas les ajouter dans le
+code. Toute évolution du modèle doit être discutée par l'équipe puis livrée
+avec une migration dédiée.
 
-### Tarifs et commandes
-- Types de service attendus : `taxi` et `colis`.
-- La commande sélectionne un tarif actif selon sa date de service; `id_tarif` et `montant_estime` conservent le tarif et le prix appliqués.
-- Taxi : prix de base + prix au kilomètre. Colis : prix de base.
-- `commande.statut` est la source unique des transitions du service.
+## Sécurité et tests
 
-### Paiements
-- Statuts attendus : `en_attente`, `valide`, `rejete`.
-- La validation est atomique : un paiement ne peut être validé que s'il est encore en attente.
-- Taxi : acompte de 50 % (arrondi au franc supérieur), puis solde après la course. Colis : paiement total.
-- Les paiements déclarés restent en attente; validation/rejet est manuel, et un rejet autorise une nouvelle déclaration.
-- Un paiement ne modifie pas l'état du service dans `commande`.
-- Contrôler les références de transaction et les droits côté serveur.
-
-## 5. Décisions implémentées
-
-1. Tables canoniques au singulier pour les comptes et commandes; profil chauffeur lié au compte utilisateur.
-2. `commande.type_service` et `commande.statut` classifient et suivent les deux services.
-3. Le tarif appliqué est conservé dans `commande.id_tarif` et `commande.montant_estime`.
-4. Les transitions taxi exigent un chauffeur avec affectation véhicule active.
-5. Les règles de paiement taxi et colis sont appliquées par le service de paiement client.
-6. `database.sql` est le seul script d'installation et migre les anciens statuts dupliqués.
-
-## 6. Vérification et déploiement
-
-1. Importer `database.sql` dans une base de test fraîche.
-2. Exécuter les tests unitaires avec la configuration PHP/MySQL du projet.
-3. Exécuter `tests/integration_journey_test.php` sur une base dont le nom finit par `_test`.
-4. Examiner et sauvegarder une base locale existante avant d'appliquer les migrations de statuts.
-5. N'appliquer ensuite que `database.sql` comme script d'installation/migration.
-
-## 7. Critères d'acceptation
-
-- Une installation neuve crée la base avec un seul script SQL documenté.
-- Aucun module ne référence une table ou colonne absente.
-- Clés étrangères et contraintes vérifiées.
-- Rôles contrôlés côté serveur.
-- Paiements et affectations protégés contre les doubles traitements concurrents.
-- Tests unitaires et d'intégration exécutés sur un environnement documenté.
-- Secrets et erreurs techniques non exposés aux visiteurs.
-
-## 8. Vérification détaillée
-
-Le parcours d'intégration automatisé et ses prérequis sont documentés dans
-[`database/README.md`](../database/README.md).
+- Vérifier le rôle côté serveur pour chaque espace.
+- Vérifier les jetons CSRF sur les opérations POST.
+- Conserver les requêtes préparées.
+- Les tests d'intégration sont autorisés uniquement sur la base nommée
+  exactement `faso_taxi_test`.
+- Ne jamais exécuter les tests qui écrivent ou nettoient des données sur
+  `faso_taxi`.
+- Une base existante doit être sauvegardée et migrée séparément ; le script
+  d'installation n'est pas une migration automatique.

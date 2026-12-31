@@ -75,7 +75,7 @@ function client_payment_e($value): string
         <?php endif; ?>
         <p>Les paiements déclarés restent en attente jusqu’à leur vérification par l’administration.</p>
         <?php if ($orders === []): ?>
-            <p class="message">Aucune commande acceptée ne nécessite de paiement.</p>
+            <p class="message">Aucune commande ne nécessite actuellement de paiement.</p>
         <?php else: ?>
             <div class="grille">
                 <?php foreach ($orders as $order): ?>
@@ -98,7 +98,7 @@ function client_payment_e($value): string
                                     </select>
                                 </label>
                                 <label>Référence ou justificatif (facultatif)
-                                    <input name="reference_transaction" maxlength="120">
+                                    <input name="reference_transaction" maxlength="100">
                                 </label>
                                 <button type="submit" class="bouton bouton-principal">Déclarer le paiement</button>
                             </form>

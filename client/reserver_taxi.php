@@ -56,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (float) $applicableTariff['prix_base']
                 + (float) ($applicableTariff['prix_par_km'] ?? 0) * (float) $distance
             );
-            if ($tarif < 0 || $tarif > 9999999999) {
+            if ($tarif < 0 || $tarif > 999999999999) {
                 $erreurs[] = 'Le tarif calculé dépasse le montant autorisé.';
                 $tarif = null;
             }
@@ -68,19 +68,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 $pdo->beginTransaction();
                 $requete = $pdo->prepare(
-                    "INSERT INTO commande (id_utilisateur, type_service, id_tarif, date_souhaitee, montant_estime) "
-                    . "VALUES (?, 'taxi', ?, ?, ?)"
+                    "INSERT INTO commandes (id_client, type_service, date_reservation, montant_estime) "
+                    . "VALUES (?, 'taxi', ?, ?)"
                 );
                 $momentFormate = $moment->format('Y-m-d H:i:00');
                 $requete->execute([
                     $_SESSION['id'],
-                    $applicableTariff['id_tarif'],
                     $momentFormate,
                     $tarif,
                 ]);
                 $idCommande = (int) $pdo->lastInsertId();
                 $requete = $pdo->prepare(
-                    'INSERT INTO course_taxi (id_commande, localite_depart, destination, nombre_passagers) '
+                    'INSERT INTO courses_taxi (id_commande, lieu_depart, destination, nombre_passagers) '
                     . 'VALUES (?, ?, ?, ?)'
                 );
                 $requete->execute([$idCommande, $depart, $destination, $passagers]);
