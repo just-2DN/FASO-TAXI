@@ -29,7 +29,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $requete = $pdo->prepare(
             "UPDATE commande SET statut = ?, "
             . "montant_final = IF(? = 'terminee', montant_estime, montant_final) "
-            . "WHERE id_commande = ? AND type_service = 'taxi' AND id_chauffeur = ? AND statut = ?"
+            . "WHERE id_commande = ? AND type_service = 'taxi' AND id_chauffeur = ? AND statut = ? "
+            . "AND EXISTS (SELECT 1 FROM affectations_vehicules a "
+            . "INNER JOIN chauffeurs ch ON ch.id_chauffeur = a.id_chauffeur "
+            . "INNER JOIN vehicules v ON v.id_vehicule = a.id_vehicule "
+            . "WHERE ch.id_utilisateur = commande.id_chauffeur "
+            . "AND a.id_vehicule = commande.id_vehicule AND a.statut = 'active' "
+            . "AND a.date_fin IS NULL AND v.statut = 'affecte')"
         );
         $requete->execute([$nouveau, $nouveau, $id, $_SESSION['id'], $ancien]);
         $message = $requete->rowCount() > 0 ? 'Statut mis à jour.' : 'Mise à jour impossible.';
