@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $statement = $pdo->prepare(
                 'INSERT INTO chauffeurs (id_utilisateur, numero_permis, date_validite_permis) '
                 . 'SELECT u.id_utilisateur, :numero_permis, :date_validite_permis '
-                . 'FROM utilisateur u '
+                . 'FROM utilisateurs u '
                 . 'WHERE u.id_utilisateur = :id_utilisateur AND u.role = :role '
                 . 'AND NOT EXISTS (SELECT 1 FROM chauffeurs ch WHERE ch.id_utilisateur = u.id_utilisateur)'
             );
@@ -52,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $statement = $pdo->prepare(
                 'UPDATE chauffeurs ch '
-                . 'INNER JOIN utilisateur u ON u.id_utilisateur = ch.id_utilisateur '
+                . 'INNER JOIN utilisateurs u ON u.id_utilisateur = ch.id_utilisateur '
                 . 'SET ch.numero_permis = :numero_permis, ch.date_validite_permis = :date_validite_permis '
                 . 'WHERE ch.id_chauffeur = :id_chauffeur AND u.role = :role'
             );
@@ -85,8 +85,8 @@ $edit = null;
 if (isset($_GET['edit'])) {
     $statement = $pdo->prepare(
         'SELECT ch.id_chauffeur, ch.id_utilisateur, ch.numero_permis, ch.date_validite_permis, '
-        . 'u.nom, u.prenom, u.tel '
-        . 'FROM chauffeurs ch INNER JOIN utilisateur u ON u.id_utilisateur = ch.id_utilisateur '
+        . 'u.nom, u.prenom, u.telephone '
+        . 'FROM chauffeurs ch INNER JOIN utilisateurs u ON u.id_utilisateur = ch.id_utilisateur '
         . 'WHERE ch.id_chauffeur = :id AND u.role = :role'
     );
     $statement->execute(['id' => (int) $_GET['edit'], 'role' => 'chauffeur']);
@@ -94,17 +94,17 @@ if (isset($_GET['edit'])) {
 }
 
 $driversStatement = $pdo->prepare(
-    'SELECT u.id_utilisateur, u.nom, u.prenom, u.tel, '
+    'SELECT u.id_utilisateur, u.nom, u.prenom, u.telephone, '
     . 'ch.id_chauffeur, ch.numero_permis, ch.date_validite_permis, ch.statut_disponibilite '
-    . 'FROM utilisateur u LEFT JOIN chauffeurs ch ON ch.id_utilisateur = u.id_utilisateur '
+    . 'FROM utilisateurs u LEFT JOIN chauffeurs ch ON ch.id_utilisateur = u.id_utilisateur '
     . 'WHERE u.role = :role ORDER BY u.nom, u.prenom'
 );
 $driversStatement->execute(['role' => 'chauffeur']);
 $drivers = $driversStatement->fetchAll();
 
 $accountsStatement = $pdo->prepare(
-    'SELECT u.id_utilisateur, u.nom, u.prenom, u.tel '
-    . 'FROM utilisateur u LEFT JOIN chauffeurs ch ON ch.id_utilisateur = u.id_utilisateur '
+    'SELECT u.id_utilisateur, u.nom, u.prenom, u.telephone '
+    . 'FROM utilisateurs u LEFT JOIN chauffeurs ch ON ch.id_utilisateur = u.id_utilisateur '
     . 'WHERE u.role = :role AND ch.id_chauffeur IS NULL ORDER BY u.nom, u.prenom'
 );
 $accountsStatement->execute(['role' => 'chauffeur']);
