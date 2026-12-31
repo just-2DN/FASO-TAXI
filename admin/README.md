@@ -4,7 +4,7 @@
 
 L'espace est accessible depuis `/admin/`. Il exige une session déjà ouverte par le module d'authentification commun :
 
-- `$_SESSION['user_id']` : identifiant de l'utilisateur connecté ;
+- `$_SESSION['id']` : identifiant de l'utilisateur connecté ;
 - `$_SESSION['role']` : doit être exactement `admin`.
 
 Ce dossier ne crée pas une seconde authentification. Il refuse l'accès si la session attendue n'existe pas.
@@ -27,7 +27,7 @@ Ce dossier ne crée pas une seconde authentification. Il refuse l'accès si la s
 
 ## Pré-requis d'intégration
 
-Le module suppose que l'authentification partagée alimente `user_id` et `role`, et que la base suit le schéma `database.sql`. Il utilise les tables `utilisateur`, `chauffeurs`, `vehicules`, `affectations_vehicules`, `commandes`, `tarifs` et `paiements`.
+Le module suppose que l'authentification partagée alimente `id` et `role`, et que la base suit le schéma `database.sql`. Il utilise les tables `utilisateur`, `chauffeurs`, `vehicules`, `affectations_vehicules`, `commandes`, `tarifs` et `paiements`.
 
 ## À tester localement avant livraison
 
