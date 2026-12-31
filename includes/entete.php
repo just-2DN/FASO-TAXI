@@ -1,0 +1,25 @@
+<?php
+// En-tête commun des pages du module Colis
+// Variables à définir avant l'inclusion : $titre_page et $liens
+?>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?php echo colis_e($titre_page); ?> - FASO-TAXI</title>
+    <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+
+<header class="entete">
+    <h1><?php echo colis_e($titre_page); ?></h1>
+    <nav class="menu">
+        <?php foreach ($liens as $texte => $adresse) { ?>
+            <a href="<?php echo colis_e($adresse); ?>"><?php echo colis_e($texte); ?></a>
+        <?php } ?>
+    </nav>
+</header>
+
+<main class="conteneur">
+    <?php colis_afficher_message(); ?>

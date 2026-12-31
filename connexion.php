@@ -11,22 +11,42 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     session_regenerate_id(true);
     $_SESSION["id"] = $user["id_utilisateur"];
     $_SESSION["role"] = $user["role"];
-  header("Location: profil.php");
+  $pages = ["client" => "client/reserver_taxi.php", "chauffeur" => "chauffeur/demandes.php", "livreur" => "livreur/demandes.php", "admin" => "admin/utilisateurs.php"];
+    header("Location: " . ($pages[$user["role"]] ?? "profil.php"));
     exit;
   } else {
-    echo "Identifiant ou mot de passe incorrect";
+    $message = "Identifiant ou mot de passe incorrect";
   }
 }
 ?>
-<meta charset="utf-8">
-<style>
-  body { font-family: Arial; background: #e8f0fe; color: #111; max-width: 400px; margin: 30px auto; padding: 0 15px; }
-  input { display: block; width: 100%; box-sizing: border-box; padding: 10px; margin: 5px 0 15px; }
-  button { padding: 10px 18px; background: #1a56c4; color: white; border: none; border-radius: 5px; }
-</style>
-<h1>Connexion</h1>
-<form method="post">
-  Téléphone ou e-mail : <input name="identifiant" required><br>
-  Mot de passe : <input type="password" name="mot_de_passe" required><br>
-  <button type="submit">Se connecter</button>
-</form>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connexion</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <header class="entete">
+        <h1>Connexion</h1>
+        <nav class="menu"><a href="inscription.php">Créer un compte</a></nav>
+    </header>
+    <main class="conteneur">
+        <?php if (!empty($message)): ?>
+            <p class="message"><?= $message ?></p>
+        <?php endif; ?>
+        <form name="form_connexion" class="formulaire carte" method="post">
+            <div class="champ">
+                <label for="identifiant">Téléphone ou e-mail</label>
+                <input type="text" id="identifiant" name="identifiant" required>
+            </div>
+            <div class="champ">
+                <label for="mot_de_passe">Mot de passe</label>
+                <input type="password" id="mot_de_passe" name="mot_de_passe" required>
+            </div>
+            <button type="submit" class="bouton bouton-principal">Se connecter</button>
+        </form>
+    </main>
+</body>
+</html>
