@@ -16,6 +16,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($numeroPermis === '' || strlen($numeroPermis) > 50) {
             throw new InvalidArgumentException('Le numéro de permis est obligatoire (50 caractères maximum).');
         }
+        $availability = $_POST['statut_disponibilite'] ?? 'indisponible';
+        if (!is_string($availability) || !in_array($availability, ['disponible', 'occupe', 'indisponible'], true)) {
+            throw new InvalidArgumentException('Statut de disponibilité invalide.');
+        }
         $date = DateTime::createFromFormat('!Y-m-d', $dateValidite);
         if ($date === false || $date->format('Y-m-d') !== $dateValidite) {
             throw new InvalidArgumentException('La date de validité du permis est invalide.');
@@ -28,8 +32,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $statement = $pdo->prepare(
-                'INSERT INTO chauffeurs (id_utilisateur, numero_permis, date_validite_permis) '
-                . 'SELECT u.id_utilisateur, :numero_permis, :date_validite_permis '
+                'INSERT INTO chauffeurs (id_utilisateur, numero_permis, date_validite_permis, statut_disponibilite) '
+                . 'SELECT u.id_utilisateur, :numero_permis, :date_validite_permis, :statut_disponibilite '
                 . 'FROM utilisateurs u '
                 . 'WHERE u.id_utilisateur = :id_utilisateur AND u.role = :role '
                 . 'AND NOT EXISTS (SELECT 1 FROM chauffeurs ch WHERE ch.id_utilisateur = u.id_utilisateur)'
@@ -37,6 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $statement->execute([
                 'numero_permis' => $numeroPermis,
                 'date_validite_permis' => $dateValidite,
+                'statut_disponibilite' => $availability,
                 'id_utilisateur' => $userId,
                 'role' => 'chauffeur',
             ]);
@@ -53,12 +58,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $statement = $pdo->prepare(
                 'UPDATE chauffeurs ch '
                 . 'INNER JOIN utilisateurs u ON u.id_utilisateur = ch.id_utilisateur '
-                . 'SET ch.numero_permis = :numero_permis, ch.date_validite_permis = :date_validite_permis '
+                . 'SET ch.numero_permis = :numero_permis, ch.date_validite_permis = :date_validite_permis, '
+                . 'ch.statut_disponibilite = :statut_disponibilite '
                 . 'WHERE ch.id_chauffeur = :id_chauffeur AND u.role = :role'
             );
             $statement->execute([
                 'numero_permis' => $numeroPermis,
                 'date_validite_permis' => $dateValidite,
+                'statut_disponibilite' => $availability,
                 'id_chauffeur' => $driverId,
                 'role' => 'chauffeur',
             ]);
