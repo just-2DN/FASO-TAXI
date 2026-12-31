@@ -28,7 +28,7 @@ La colonne commande.id_chauffeur conserve la convention commune : elle référen
 4. Vérifier les tables communes et les tables complémentaires.
 5. Adapter les variables DB_HOST, DB_NAME, DB_USER, DB_PASSWORD si nécessaire.
 
-Le script est additif : il ne contient aucun DROP ni DELETE. Pour une table commande déjà existante, il ajoute uniquement les colonnes complémentaires manquantes (type_service, date_reservation, statut) via une vérification de INFORMATION_SCHEMA.
+Le script est additif : il ne contient aucun DROP ni DELETE. Pour une table commande déjà existante, il ajoute les colonnes complémentaires manquantes (type_service, date_reservation, statut) via une vérification de INFORMATION_SCHEMA. Il ajoute également la clé étrangère de commande.id_vehicule vers vehicules.id_vehicule si cette relation n'existe pas encore. Les lignes existantes sont conservées ; si une commande référence un véhicule inexistant, MySQL signalera l'incohérence au moment de l'ajout de la contrainte, sans supprimer ni corriger automatiquement les données.
 
 Les tables existantes course_taxi et colis ne sont pas recréées ni renommées. Leur structure doit rester celle utilisée par les pages des membres responsables de ces modules.
 
