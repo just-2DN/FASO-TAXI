@@ -31,6 +31,10 @@ espaces client, chauffeur, livreur et administration.
 
 ## Vérification d'intégration
 
+Le script vérifie les services d'inscription, de tarifs, d'affectation et de
+paiement. Certaines transitions taxi/colis sont simulées par SQL direct : ce
+n'est pas encore un test bout-en-bout des formulaires et handlers HTTP.
+
 Créer une base MySQL dédiée dont le nom se termine par `_test`, l'initialiser
 avec `database.sql`, définir les variables `FASO_TAXI_TEST_DSN`,
 `FASO_TAXI_TEST_USER` et `FASO_TAXI_TEST_PASSWORD`, puis lancer :
