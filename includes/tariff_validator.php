@@ -189,8 +189,8 @@ final class TariffValidator
             return null;
         }
 
-        if (mb_strlen($value, 'UTF-8') > 255) {
-            $errors['description'] = 'La description ne peut pas dépasser 255 caractères.';
+        if (mb_strlen($value, 'UTF-8') > 500) {
+            $errors['description'] = 'La description ne peut pas dépasser 500 caractères.';
             return null;
         }
 
