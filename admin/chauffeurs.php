@@ -130,7 +130,7 @@ admin_layout_start('Profils chauffeurs');
             <input type="hidden" name="action" value="update">
             <input type="hidden" name="id_chauffeur" value="<?= h($edit['id_chauffeur']) ?>">
             <label>Chauffeur
-                <input value="<?= h($edit['prenom'] . ' ' . $edit['nom'] . ' · ' . $edit['tel']) ?>" readonly>
+                <input value="<?= h($edit['prenom'] . ' ' . $edit['nom'] . ' · ' . $edit['telephone']) ?>" readonly>
             </label>
         <?php else: ?>
             <input type="hidden" name="action" value="create">
@@ -138,7 +138,7 @@ admin_layout_start('Profils chauffeurs');
                 <select name="id_utilisateur" required>
                     <option value="">Choisir un compte</option>
                     <?php foreach ($availableAccounts as $account): ?>
-                        <option value="<?= h($account['id_utilisateur']) ?>"><?= h($account['prenom'] . ' ' . $account['nom'] . ' · ' . $account['tel']) ?></option>
+                        <option value="<?= h($account['id_utilisateur']) ?>"><?= h($account['prenom'] . ' ' . $account['nom'] . ' · ' . $account['telephone']) ?></option>
                     <?php endforeach; ?>
                 </select>
             </label>
@@ -148,6 +148,12 @@ admin_layout_start('Profils chauffeurs');
         </label>
         <label>Date de validité du permis
             <input type="date" name="date_validite_permis" required value="<?= h($edit['date_validite_permis'] ?? '') ?>">
+        </label>
+        <label>Disponibilité
+            <select name="statut_disponibilite" required>
+                <option value="disponible" <?= ($edit['statut_disponibilite'] ?? 'indisponible') === 'disponible' ? 'selected' : '' ?>>Disponible</option>
+                <option value="indisponible" <?= ($edit['statut_disponibilite'] ?? 'indisponible') === 'indisponible' ? 'selected' : '' ?>>Indisponible</option>
+            </select>
         </label>
         <button type="submit"><?= $edit ? 'Enregistrer les modifications' : 'Créer le profil chauffeur' ?></button>
         <?php if ($edit): ?><a href="chauffeurs.php">Annuler</a><?php endif; ?>
@@ -162,7 +168,7 @@ admin_layout_start('Profils chauffeurs');
         <?php foreach ($drivers as $driver): ?>
             <tr>
                 <td><?= h($driver['prenom'] . ' ' . $driver['nom']) ?></td>
-                <td><?= h($driver['tel']) ?></td>
+                <td><?= h($driver['telephone']) ?></td>
                 <td><?= h($driver['numero_permis'] ?? 'Profil à compléter') ?></td>
                 <td><?= h($driver['date_validite_permis'] ?? '—') ?></td>
                 <td><?= h($driver['statut_disponibilite'] ?? '—') ?></td>
