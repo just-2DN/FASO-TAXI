@@ -9,7 +9,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   elseif($action==='activate'){$tariffService->activate((int)$_POST['id_tarif']);admin_flash('Tarif activé.');}
   elseif($action==='deactivate'){$tariffService->deactivate((int)$_POST['id_tarif']);admin_flash('Tarif désactivé.');}
   else{throw new InvalidArgumentException('Action inconnue.');}
- } catch(Throwable $e){admin_flash($e->getMessage(),'error');}
+ } catch(Throwable $e){admin_flash_exception($e, 'Impossible d’enregistrer le tarif.');}
  header('Location: tarifs.php');exit;
 }
 $repo=new TariffRepository($pdo);$rows=$tariffService->findAll();$edit=isset($_GET['edit'])?$repo->findById((int)$_GET['edit']):null;
@@ -21,7 +21,7 @@ admin_layout_start('Gestion des tarifs');
 <label>Prix par km (F)<input name="prix_par_km" type="number" min="0" step="1" value="<?= h($edit['prix_par_km']??'') ?>"></label>
 <label>Date de début<input type="date" name="date_debut" required value="<?= h($edit['date_debut']??date('Y-m-d')) ?>"></label>
 <label>Date de fin<input type="date" name="date_fin" value="<?= h($edit['date_fin']??'') ?>"></label>
-<label>Statut<select name="statut"><option value="actif">Actif</option><option value="inactif">Inactif</option></select></label>
+<label>Statut<select name="statut"><option value="actif" <?= (($edit['statut'] ?? 'actif') === 'actif' ? 'selected' : '') ?>>Actif</option><option value="inactif" <?= (($edit['statut'] ?? '') === 'inactif' ? 'selected' : '') ?>>Inactif</option></select></label>
 <label>Description<input name="description" maxlength="500" value="<?= h($edit['description']??'') ?>"></label><button>Enregistrer</button></form></section>
 <section class="panel"><h2>Tarifs enregistrés</h2><table><thead><tr><th>Service</th><th>Base</th><th>Par km</th><th>Période</th><th>Statut</th><th>Actions</th></tr></thead><tbody>
 <?php foreach($rows as $t): ?><tr><td><?= h($t['type_service']) ?></td><td><?= h($t['prix_base']) ?> F</td><td><?= h($t['prix_par_km']??'—') ?></td><td><?= h($t['date_debut'].' → '.($t['date_fin']??'sans fin')) ?></td><td><?= h($t['statut']) ?></td><td><a href="?edit=<?= h($t['id_tarif']) ?>">Modifier</a> <form method="post" style="display:inline"><input type="hidden" name="csrf_token" value="<?= h(admin_csrf_token()) ?>"><input type="hidden" name="id_tarif" value="<?= h($t['id_tarif']) ?>"><input type="hidden" name="action" value="<?= $t['statut']==='actif'?'deactivate':'activate' ?>"><button><?= $t['statut']==='actif'?'Désactiver':'Activer' ?></button></form></td></tr><?php endforeach ?>
