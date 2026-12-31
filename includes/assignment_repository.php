@@ -139,7 +139,7 @@ final class AssignmentRepository implements AssignmentRepositoryInterface
             }
 
             $lock = $this->pdo->prepare(
-                'SELECT id_affectation, id_vehicule, statut FROM affectations_vehicules WHERE id_affectation = :id_affectation FOR UPDATE'
+                'SELECT id_affectation, id_vehicule, id_chauffeur, statut FROM affectations_vehicules WHERE id_affectation = :id_affectation FOR UPDATE'
             );
             $lock->execute(['id_affectation' => $assignmentId]);
             $assignment = $lock->fetch();
@@ -151,6 +151,24 @@ final class AssignmentRepository implements AssignmentRepositoryInterface
             }
             if ($assignment['statut'] !== 'active') {
                 throw new AssignmentAlreadyFinishedException('Cette affectation n’est plus active.');
+            }
+
+            // Une affectation ne peut pas être terminée pendant une course taxi acceptée/en cours.
+            $activeCourse = $this->pdo->prepare(
+                "SELECT c.id_commande FROM commande c "
+                . "INNER JOIN chauffeurs ch ON ch.id_utilisateur = c.id_chauffeur "
+                . "WHERE ch.id_chauffeur = :id_chauffeur "
+                . "AND c.id_vehicule = :id_vehicule AND c.type_service = 'taxi' "
+                . "AND c.statut IN ('acceptee', 'en_cours') LIMIT 1 FOR UPDATE"
+            );
+            $activeCourse->execute([
+                'id_chauffeur' => (int) $assignment['id_chauffeur'],
+                'id_vehicule' => (int) $vehicleId,
+            ]);
+            if ($activeCourse->fetchColumn() !== false) {
+                throw new RuntimeException(
+                    'Impossible de terminer cette affectation : une course taxi est acceptée ou en cours.'
+                );
             }
 
             $finish = $this->pdo->prepare(
