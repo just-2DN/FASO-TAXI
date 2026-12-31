@@ -6,6 +6,7 @@ on:
     branches:
       - utilisateurs
       - main
+      - 'fix/**'
 
 jobs:
   php-lint-and-integration:
