@@ -19,12 +19,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'UPDATE commandes SET statut = :new_status, '
             . 'id_chauffeur = CASE WHEN :accepted = 1 THEN :courier_id ELSE id_chauffeur END '
             . 'WHERE id_commande = :order_id AND type_service = :service '
-            . 'AND statut = :pending_status AND id_chauffeur IS NULL'
+            . 'AND statut = :pending_status AND id_chauffeur IS NULL '
+            . "AND EXISTS (SELECT 1 FROM utilisateurs u WHERE u.id_utilisateur = :courier_account "
+            . "AND u.role = 'livreur' AND u.statut = 'actif')"
         );
         $statement->execute([
             'new_status' => $newStatus,
             'accepted' => $action === 'accepter' ? 1 : 0,
             'courier_id' => $courierId,
+            'courier_account' => $courierId,
             'order_id' => $orderId,
             'service' => 'colis',
             'pending_status' => 'en_attente_validation',
