@@ -7,6 +7,10 @@ Le fichier `../database.sql` constitue le schéma de référence pour l'authenti
 Il conserve la table `utilisateur` et ses colonnes attendues par le module de connexion :
 `id_utilisateur`, `nom`, `prenom`, `tel`, `email`, `mot_de_passe`, `role` et `date_inscription`.
 
+Le schéma suit les noms réellement utilisés par le code actuellement présent sur les branches d'authentification et du membre 4 : `utilisateur` (et sa colonne `tel`), `chauffeurs`, `course_taxi`, ainsi que la session `$_SESSION['id']` / `$_SESSION['role']`.
+
+Attention : le document `docs/MCD-REFERENCE-FASO-TAXI.md` contient encore des conventions différentes (`telephone`, `chauffeur` au singulier et `$_SESSION['user_id']`). Il doit être révisé/validé par l'équipe avant la fusion finale. Le schéma SQL ci-dessous suit le code actif, pas ces anciennes conventions du MCD.
+
 Le schéma ajoute les tables métier utilisées par l'administration :
 - `chauffeurs`
 - `vehicules`
