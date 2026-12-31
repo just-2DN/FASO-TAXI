@@ -21,6 +21,9 @@ final class VehicleService
     {
         $validated = $this->validator->validate($input);
         $this->throwOnValidationErrors($validated['errors']);
+        if ($validated['values']['statut'] === 'affecte') {
+            throw new InvalidArgumentException('Le statut « affecté » est attribué automatiquement lors d’une affectation.');
+        }
 
         return $this->repository->insertValidated($validated['values']);
     }
