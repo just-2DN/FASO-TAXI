@@ -26,6 +26,33 @@ if ($pdo->query('SELECT DATABASE()')->fetchColumn() !== 'faso_taxi_test') {
     throw new RuntimeException('La connexion ne pointe pas vers faso_taxi_test.');
 }
 
+$requiredColumns = [
+    'utilisateurs' => ['id_utilisateur', 'nom', 'prenom', 'telephone', 'email', 'mot_de_passe', 'role', 'statut'],
+    'commandes' => ['id_commande', 'id_client', 'id_chauffeur', 'type_service', 'date_creation', 'date_reservation', 'montant_estime', 'montant_final', 'statut'],
+    'chauffeurs' => ['id_chauffeur', 'id_utilisateur', 'numero_permis', 'date_validite_permis', 'statut_disponibilite'],
+    'vehicules' => ['id_vehicule', 'immatriculation', 'marque', 'modele', 'nombre_places', 'statut'],
+    'affectations_vehicules' => ['id_affectation', 'id_chauffeur', 'id_vehicule', 'date_debut', 'date_fin', 'statut'],
+    'courses_taxi' => ['id_course', 'id_commande', 'lieu_depart', 'destination', 'nombre_passagers'],
+    'colis' => ['id_colis', 'id_commande', 'nom_expediteur', 'telephone_expediteur', 'nom_destinataire', 'telephone_destinataire', 'adresse_recuperation', 'adresse_livraison', 'description'],
+    'tarifs' => ['id_tarif', 'type_service', 'prix_base', 'prix_par_km', 'description', 'date_debut', 'date_fin', 'statut'],
+    'paiements' => ['id_paiement', 'id_commande', 'id_administrateur_validation', 'montant', 'type_paiement', 'mode_paiement', 'reference_transaction', 'statut_paiement', 'date_paiement', 'date_validation'],
+];
+
+$columnCheck = $pdo->prepare(
+    'SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS '
+    . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table_name AND COLUMN_NAME = :column_name'
+);
+foreach ($requiredColumns as $tableName => $columns) {
+    foreach ($columns as $columnName) {
+        $columnCheck->execute(['table_name' => $tableName, 'column_name' => $columnName]);
+        if ((int) $columnCheck->fetchColumn() !== 1) {
+            throw new RuntimeException(
+                'Schéma de test incompatible : colonne absente ' . $tableName . '.' . $columnName
+            );
+        }
+    }
+}
+
 require_once __DIR__ . '/../includes/registration_service.php';
 require_once __DIR__ . '/../includes/tariff_repository.php';
 require_once __DIR__ . '/../includes/tariff_validator.php';
