@@ -143,6 +143,9 @@ class VehicleRepository
     public function insertValidated(array $vehicle): int
     {
         return $this->inTransaction(function () use ($vehicle): int {
+            if ($vehicle['statut'] === 'affecte') {
+                throw new InvalidArgumentException('Le statut « affecté » est réservé au mécanisme d’affectation.');
+            }
             if ($this->isImmatriculationTaken($vehicle['immatriculation'])) {
                 throw new VehicleDuplicateImmatriculationException(
                     'Cette immatriculation est déjà enregistrée.'
@@ -190,14 +193,12 @@ class VehicleRepository
                 );
             }
 
-            if (
-                !self::isStatusCompatibleWithActiveAssignment(
-                    $vehicle['statut'],
-                    $this->hasActiveAssignment($vehicleId)
-                )
-            ) {
+            $hasActiveAssignment = $this->hasActiveAssignment($vehicleId);
+            if (!self::isStatusCompatibleWithActiveAssignment($vehicle['statut'], $hasActiveAssignment)) {
                 throw new VehicleActiveAssignmentException(
-                    'Un véhicule avec une affectation active ne peut pas être marqué disponible.'
+                    $hasActiveAssignment
+                        ? 'Un véhicule affecté doit conserver le statut « affecté » jusqu’à la fin de son affectation.'
+                        : 'Le statut « affecté » ne peut être défini que par le mécanisme d’affectation.'
                 );
             }
 
@@ -223,7 +224,7 @@ class VehicleRepository
         string $status,
         bool $hasActiveAssignment
     ): bool {
-        return !($hasActiveAssignment && $status === 'disponible');
+        return $hasActiveAssignment ? $status === 'affecte' : $status !== 'affecte';
     }
 
     public static function isDuplicateKeyException(PDOException $exception): bool
