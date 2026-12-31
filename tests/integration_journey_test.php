@@ -9,9 +9,12 @@ if (PHP_SAPI !== 'cli') {
 $dsn = getenv('FASO_TAXI_TEST_DSN');
 $dbUser = getenv('FASO_TAXI_TEST_USER') ?: '';
 $dbPassword = getenv('FASO_TAXI_TEST_PASSWORD') ?: '';
-if (!is_string($dsn) || $dsn === '' || !preg_match('/dbname=[^;]*_test(?:;|$)/i', $dsn)) {
+if (
+    !is_string($dsn)
+    || !preg_match('/(?:^|;)dbname=faso_taxi_test(?:;|$)/i', $dsn)
+) {
     throw new RuntimeException(
-        'Définissez FASO_TAXI_TEST_DSN vers une base dédiée dont le nom se termine par _test.'
+        'Sécurité : FASO_TAXI_TEST_DSN doit cibler exactement la base dédiée faso_taxi_test.'
     );
 }
 
