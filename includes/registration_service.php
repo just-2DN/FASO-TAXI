@@ -57,15 +57,16 @@ final class RegistrationService
 
         try {
             $statement = $this->pdo->prepare(
-                'INSERT INTO utilisateur (nom, prenom, tel, email, mot_de_passe) '
-                . 'VALUES (:nom, :prenom, :tel, :email, :password)'
+                'INSERT INTO utilisateurs (nom, prenom, telephone, email, mot_de_passe, role) '
+                . 'VALUES (:nom, :prenom, :telephone, :email, :password, :role)'
             );
             $statement->execute([
                 'nom' => $nom,
                 'prenom' => $prenom,
-                'tel' => $tel,
+                'telephone' => $tel,
                 'email' => $email === '' ? null : trim($email),
                 'password' => password_hash($password, PASSWORD_DEFAULT),
+                'role' => 'client',
             ]);
         } catch (PDOException $exception) {
             if (($exception->errorInfo[1] ?? null) === 1062) {

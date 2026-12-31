@@ -29,15 +29,15 @@ final class CustomerPaymentService
             throw new CustomerPaymentException('Mode de paiement invalide.');
         }
         $reference = trim($reference);
-        if (strlen($reference) > 120) {
-            throw new CustomerPaymentException('La référence ne peut pas dépasser 120 caractères.');
+        if (strlen($reference) > 100) {
+            throw new CustomerPaymentException('La référence ne peut pas dépasser 100 caractères.');
         }
 
         $this->pdo->beginTransaction();
         try {
             $orderQuery = $this->pdo->prepare(
                 'SELECT id_commande, type_service, statut, montant_estime, montant_final '
-                . 'FROM commande WHERE id_commande = :order_id AND id_utilisateur = :client_id FOR UPDATE'
+                . 'FROM commandes WHERE id_commande = :order_id AND id_client = :client_id FOR UPDATE'
             );
             $orderQuery->execute(['order_id' => $orderId, 'client_id' => $clientId]);
             $order = $orderQuery->fetch();
@@ -120,12 +120,12 @@ final class CustomerPaymentService
             "SELECT c.id_commande, c.type_service, c.statut, c.montant_estime, c.montant_final, "
             . 'COALESCE(p.montant_valide, 0) AS montant_valide, '
             . 'COALESCE(p.paiements_en_attente, 0) AS paiements_en_attente '
-            . 'FROM commande c LEFT JOIN ('
+            . 'FROM commandes c LEFT JOIN ('
             . "SELECT id_commande, SUM(CASE WHEN statut_paiement = 'valide' THEN montant ELSE 0 END) AS montant_valide, "
             . "SUM(CASE WHEN statut_paiement = 'en_attente' THEN 1 ELSE 0 END) AS paiements_en_attente "
             . 'FROM paiements GROUP BY id_commande'
             . ') p ON p.id_commande = c.id_commande '
-            . "WHERE c.id_utilisateur = :client_id AND c.statut IN ('acceptee', 'en_cours', 'terminee') "
+            . "WHERE c.id_client = :client_id AND c.statut IN ('acceptee', 'en_cours', 'terminee') "
             . 'ORDER BY c.date_creation DESC'
         );
         $statement->execute(['client_id' => $clientId]);

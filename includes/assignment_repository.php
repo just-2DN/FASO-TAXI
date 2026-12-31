@@ -155,15 +155,15 @@ final class AssignmentRepository implements AssignmentRepositoryInterface
 
             // Une affectation ne peut pas être terminée pendant une course taxi acceptée/en cours.
             $activeCourse = $this->pdo->prepare(
-                "SELECT c.id_commande FROM commande c "
+                "SELECT c.id_commande FROM commandes c "
                 . "INNER JOIN chauffeurs ch ON ch.id_utilisateur = c.id_chauffeur "
                 . "WHERE ch.id_chauffeur = :id_chauffeur "
-                . "AND c.id_vehicule = :id_vehicule AND c.type_service = 'taxi' "
+                . "AND c.type_service = 'taxi' "
                 . "AND c.statut IN ('acceptee', 'en_cours') LIMIT 1 FOR UPDATE"
             );
             $activeCourse->execute([
                 'id_chauffeur' => (int) $assignment['id_chauffeur'],
-                'id_vehicule' => (int) $vehicleId,
+
             ]);
             if ($activeCourse->fetchColumn() !== false) {
                 throw new RuntimeException(
@@ -191,6 +191,7 @@ final class AssignmentRepository implements AssignmentRepositoryInterface
                 );
                 $release->execute([
                     'disponible' => 'disponible',
+
                     'id_vehicule' => (int) $vehicleId,
                     'affecte' => 'affecte',
                 ]);
@@ -263,7 +264,7 @@ final class AssignmentRepository implements AssignmentRepositoryInterface
             . 'FROM affectations_vehicules a '
             . 'INNER JOIN vehicules v ON v.id_vehicule = a.id_vehicule '
             . 'INNER JOIN chauffeurs ch ON ch.id_chauffeur = a.id_chauffeur '
-            . 'INNER JOIN utilisateur u ON u.id_utilisateur = ch.id_utilisateur';
+            . 'INNER JOIN utilisateurs u ON u.id_utilisateur = ch.id_utilisateur';
     }
 
     private function transaction(callable $operation)

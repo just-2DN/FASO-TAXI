@@ -88,8 +88,8 @@ class PaymentRepository
             . 'client.nom AS client_nom, client.prenom AS client_prenom, '
             . 'admin.nom AS administrateur_nom, admin.prenom AS administrateur_prenom '
             . 'FROM paiements p '
-            . 'INNER JOIN commande c ON c.id_commande = p.id_commande '
-            . 'INNER JOIN utilisateur client ON client.id_utilisateur = c.id_utilisateur '
-            . 'LEFT JOIN utilisateur admin ON admin.id_utilisateur = p.id_administrateur_validation';
+            . 'INNER JOIN commandes c ON c.id_commande = p.id_commande '
+            . 'INNER JOIN utilisateurs client ON client.id_utilisateur = c.id_client '
+            . 'LEFT JOIN utilisateurs admin ON admin.id_utilisateur = p.id_administrateur_validation';
     }
 }
