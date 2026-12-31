@@ -13,11 +13,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             throw new InvalidArgumentException('Action inconnue.');
         }
-    } catch (Throwable $e) { admin_flash($e->getMessage(), 'error'); }
+    } catch (Throwable $e) { admin_flash_exception($e, 'Impossible d’enregistrer le véhicule.'); }
     header('Location: vehicules.php'); exit;
 }
-$rows = (new VehicleRepository($pdo))->findAll();
-$edit = isset($_GET['edit']) ? (new VehicleRepository($pdo))->findById((int)$_GET['edit']) : null;
+$vehicleRepository = new VehicleRepository($pdo);
+$rows = $vehicleRepository->findAll();
+$edit = isset($_GET['edit']) ? $vehicleRepository->findById((int)$_GET['edit']) : null;
+$editHasActiveAssignment = $edit !== null && $vehicleRepository->hasActiveAssignment((int) $edit['id_vehicule']);
 admin_layout_start('Gestion des véhicules');
 ?>
 <section class="panel"><h2><?= $edit ? 'Modifier le véhicule' : 'Ajouter un véhicule' ?></h2>
@@ -26,7 +28,11 @@ admin_layout_start('Gestion des véhicules');
 <label>Marque<input name="marque" required maxlength="100" value="<?= h($edit['marque'] ?? '') ?>"></label>
 <label>Modèle<input name="modele" required maxlength="100" value="<?= h($edit['modele'] ?? '') ?>"></label>
 <label>Nombre de places<input type="number" min="1" name="nombre_places" required value="<?= h($edit['nombre_places'] ?? '4') ?>"></label>
-<label>Statut<select name="statut"><?php foreach(['disponible','affecte','maintenance','hors_service'] as $s): ?><option value="<?= h($s) ?>" <?= (($edit['statut'] ?? 'disponible')===$s?'selected':'') ?>><?= h($s) ?></option><?php endforeach ?></select></label><button>Enregistrer</button></form></section>
+<?php if ($editHasActiveAssignment): ?>
+<label>Statut du véhicule<input value="Affecté (géré automatiquement)" readonly><input type="hidden" name="statut" value="affecte"></label>
+<?php else: ?>
+<label>Statut<select name="statut"><?php foreach(['disponible','maintenance','hors_service'] as $s): ?><option value="<?= h($s) ?>" <?= (($edit['statut'] ?? 'disponible')===$s?'selected':'') ?>><?= h($s) ?></option><?php endforeach ?></select></label>
+<?php endif ?><button>Enregistrer</button></form></section>
 <section class="panel"><h2>Parc automobile</h2><table><thead><tr><th>Immatriculation</th><th>Marque / modèle</th><th>Places</th><th>Statut</th><th>Affectation</th><th>Action</th></tr></thead><tbody>
 <?php foreach($rows as $v): ?><tr><td><?= h($v['immatriculation']) ?></td><td><?= h($v['marque'].' '.$v['modele']) ?></td><td><?= h($v['nombre_places']) ?></td><td><?= h($v['statut']) ?></td><td><?= !empty($v['affectation_active'])?'Active':'Aucune' ?></td><td><a href="?edit=<?= h($v['id_vehicule']) ?>">Modifier</a></td></tr><?php endforeach ?>
 <?php if(!$rows): ?><tr><td colspan="6">Aucun véhicule enregistré.</td></tr><?php endif ?></tbody></table></section>
