@@ -234,8 +234,10 @@ final class AssignmentRepository implements AssignmentRepositoryInterface
     private function lockDriver(int $driverId): ?array
     {
         $statement = $this->pdo->prepare(
-            'SELECT id_chauffeur, statut_disponibilite, date_validite_permis, CURRENT_DATE() AS date_du_jour '
-            . 'FROM chauffeurs WHERE id_chauffeur = :id_chauffeur FOR UPDATE'
+            'SELECT ch.id_chauffeur, ch.statut_disponibilite, ch.date_validite_permis, '
+            . 'u.statut AS statut_compte, CURRENT_DATE() AS date_du_jour '
+            . 'FROM chauffeurs ch INNER JOIN utilisateurs u ON u.id_utilisateur = ch.id_utilisateur '
+            . 'WHERE ch.id_chauffeur = :id_chauffeur FOR UPDATE'
         );
         $statement->execute(['id_chauffeur' => $driverId]);
         $driver = $statement->fetch();
