@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new InvalidArgumentException('Le numéro de permis est obligatoire (50 caractères maximum).');
         }
         $availability = $_POST['statut_disponibilite'] ?? 'indisponible';
-        if (!is_string($availability) || !in_array($availability, ['disponible', 'occupe', 'indisponible'], true)) {
+        if (!is_string($availability) || !in_array($availability, ['disponible', 'indisponible'], true)) {
             throw new InvalidArgumentException('Statut de disponibilité invalide.');
         }
         $date = DateTime::createFromFormat('!Y-m-d', $dateValidite);
@@ -59,7 +59,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'UPDATE chauffeurs ch '
                 . 'INNER JOIN utilisateurs u ON u.id_utilisateur = ch.id_utilisateur '
                 . 'SET ch.numero_permis = :numero_permis, ch.date_validite_permis = :date_validite_permis, '
-                . 'ch.statut_disponibilite = :statut_disponibilite '
+                . "ch.statut_disponibilite = CASE WHEN EXISTS (SELECT 1 FROM affectations_vehicules a "
+                . "WHERE a.id_chauffeur = ch.id_chauffeur AND a.statut = 'active') "
+                . "THEN 'occupe' ELSE :statut_disponibilite END "
                 . 'WHERE ch.id_chauffeur = :id_chauffeur AND u.role = :role'
             );
             $statement->execute([
