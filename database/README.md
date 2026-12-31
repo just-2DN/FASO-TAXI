@@ -83,3 +83,28 @@ enregistrements qu'il crée.
 
 Le parcours d'intégration décrit ci-dessus couvre les flux taxi et colis. Il
 utilise exclusivement une base de test dédiée.
+
+
+## Migration prudente des anciennes commandes
+
+Le script principal ne supprime plus automatiquement les colonnes historiques
+`course_taxi.statut_course` et `colis.statu_colis`. Il ne migre que les lignes
+pour lesquelles une seule table enfant permet d'identifier le service. Les
+commandes sans table enfant ou présentes dans les deux tables doivent être
+contrôlées avant toute correction manuelle.
+
+Avant toute suppression ultérieure des anciennes colonnes, sauvegarder la base
+et vérifier les lignes non identifiées ou ambiguës avec :
+
+```sql
+SELECT c.id_commande, c.type_service, t.id_commande AS taxi, k.id_commande AS colis,
+       c.statut
+FROM commande c
+LEFT JOIN course_taxi t ON t.id_commande = c.id_commande
+LEFT JOIN colis k ON k.id_commande = c.id_commande
+WHERE c.type_service IS NULL
+   OR (t.id_commande IS NOT NULL AND k.id_commande IS NOT NULL);
+```
+
+Ne supprimer les colonnes historiques qu'après sauvegarde vérifiée, résolution
+de toutes les lignes retournées et comparaison des statuts migrés.
