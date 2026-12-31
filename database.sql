@@ -8,7 +8,7 @@ CREATE DATABASE IF NOT EXISTS faso_taxi
 USE faso_taxi;
 
 CREATE TABLE IF NOT EXISTS utilisateur (
-  id_utilisateur INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  id_utilisateur INT AUTO_INCREMENT PRIMARY KEY,
   nom VARCHAR(50) NOT NULL,
   prenom VARCHAR(80) NOT NULL,
   tel VARCHAR(20) NOT NULL UNIQUE,
@@ -19,8 +19,8 @@ CREATE TABLE IF NOT EXISTS utilisateur (
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS chauffeurs (
-  id_chauffeur INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  id_utilisateur INT UNSIGNED NOT NULL UNIQUE,
+  id_chauffeur INT AUTO_INCREMENT PRIMARY KEY,
+  id_utilisateur INT NOT NULL UNIQUE,
   numero_permis VARCHAR(50) NOT NULL UNIQUE,
   date_validite_permis DATE NULL,
   statut_disponibilite ENUM('disponible','indisponible') NOT NULL DEFAULT 'disponible',
@@ -30,19 +30,19 @@ CREATE TABLE IF NOT EXISTS chauffeurs (
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS vehicules (
-  id_vehicule INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  id_vehicule INT AUTO_INCREMENT PRIMARY KEY,
   immatriculation VARCHAR(30) NOT NULL UNIQUE,
   marque VARCHAR(100) NOT NULL,
   modele VARCHAR(100) NOT NULL,
-  nombre_places SMALLINT UNSIGNED NOT NULL,
+  nombre_places SMALLINT NOT NULL,
   statut ENUM('disponible','affecte','maintenance','hors_service') NOT NULL DEFAULT 'disponible',
   CONSTRAINT chk_vehicules_nombre_places CHECK (nombre_places > 0)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS affectations_vehicules (
-  id_affectation INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  id_chauffeur INT UNSIGNED NOT NULL,
-  id_vehicule INT UNSIGNED NOT NULL,
+  id_affectation INT AUTO_INCREMENT PRIMARY KEY,
+  id_chauffeur INT NOT NULL,
+  id_vehicule INT NOT NULL,
   date_debut DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   date_fin DATETIME NULL,
   statut ENUM('active','terminee') NOT NULL DEFAULT 'active',
@@ -58,10 +58,10 @@ CREATE TABLE IF NOT EXISTS affectations_vehicules (
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS commandes (
-  id_commande INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  id_utilisateur INT UNSIGNED NOT NULL,
-  id_chauffeur INT UNSIGNED NULL,
-  id_vehicule INT UNSIGNED NULL,
+  id_commande INT AUTO_INCREMENT PRIMARY KEY,
+  id_utilisateur INT NOT NULL,
+  id_chauffeur INT NULL,
+  id_vehicule INT NULL,
   type_service ENUM('taxi','colis') NOT NULL,
   date_creation DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   date_reservation DATETIME NULL,
@@ -85,10 +85,10 @@ CREATE TABLE IF NOT EXISTS commandes (
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS course_taxi (
-  id_commande INT UNSIGNED PRIMARY KEY,
+  id_commande INT PRIMARY KEY,
   localite_depart VARCHAR(150) NOT NULL,
   destination VARCHAR(150) NOT NULL,
-  nombre_passagers TINYINT UNSIGNED NOT NULL,
+  nombre_passagers TINYINT NOT NULL,
   statut_course ENUM('en_attente','acceptee','refusee','en_cours','terminee') NOT NULL DEFAULT 'en_attente',
   CONSTRAINT fk_course_taxi_commande
     FOREIGN KEY (id_commande) REFERENCES commandes(id_commande)
@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS course_taxi (
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS colis (
-  id_commande INT UNSIGNED PRIMARY KEY,
+  id_commande INT PRIMARY KEY,
   localite_depart VARCHAR(150) NOT NULL,
   destination VARCHAR(150) NOT NULL,
   nom_destinataire VARCHAR(120) NOT NULL,
@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS colis (
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS tarifs (
-  id_tarif INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  id_tarif INT AUTO_INCREMENT PRIMARY KEY,
   type_service ENUM('taxi','colis') NOT NULL,
   prix_base DECIMAL(12,2) NOT NULL,
   prix_par_km DECIMAL(12,2) NULL,
@@ -123,9 +123,9 @@ CREATE TABLE IF NOT EXISTS tarifs (
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS paiements (
-  id_paiement INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  id_commande INT UNSIGNED NOT NULL,
-  id_administrateur_validation INT UNSIGNED NULL,
+  id_paiement INT AUTO_INCREMENT PRIMARY KEY,
+  id_commande INT NOT NULL,
+  id_administrateur_validation INT NULL,
   montant DECIMAL(12,2) NOT NULL,
   type_paiement ENUM('acompte','solde','total') NOT NULL,
   mode_paiement VARCHAR(40) NOT NULL,
