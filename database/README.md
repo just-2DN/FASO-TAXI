@@ -47,7 +47,8 @@ Les tables existantes `course_taxi` et `colis` ne sont pas recréées ni renomm�
 - Les comptes chauffeurs sont créés par le module commun. L'administration du membre 4 complète leur profil de permis dans `admin/chauffeurs.php`.
 - Une affectation exige un profil chauffeur, un permis valide et un véhicule disponible.
 - Le statut du compte chauffeur n'est pas modifié automatiquement par le module d'affectation.
-- Les tarifs sont administrés par le membre 4. Leur consommation dans les formulaires de réservation doit être intégrée avec le membre responsable de ces formulaires, sans remplacer sa logique ni ses champs.
+- Les tarifs sont administrés par le membre 4. Pour un même service, deux tarifs actifs ne peuvent pas couvrir des périodes qui se chevauchent ; les bornes de période sont inclusives. Un tarif dont la date de fin est passée ne peut pas être réactivé.
+- La consommation des tarifs dans les formulaires de réservation doit être intégrée avec le membre responsable de ces formulaires, sans remplacer sa logique ni ses champs.
 - La validation/rejet d'un paiement ne modifie pas arbitrairement le statut global de commande ; les transitions doivent être coordonnées avec les membres responsables des réservations et des paiements côté client.
 
 ## Tests
