@@ -1,0 +1,50 @@
+# Espace d'administration — Membre 4
+
+## Accès
+
+L'espace est accessible depuis `/admin/`. Il réutilise directement la session du module commun :
+- `$_SESSION['id']` : identifiant de l'utilisateur connecté ;
+- `$_SESSION['role']` : doit être exactement `admin`.
+
+Le membre 4 ne crée pas de deuxième système d'authentification.
+
+## Pages
+
+- `index.php` : indicateurs du parc, des affectations, commandes et paiements.
+- `chauffeurs.php` : rattacher les informations de permis aux comptes chauffeur créés par le module commun.
+- `vehicules.php` : création, modification et consultation du parc.
+- `affectations.php` : affectation d'un véhicule à un chauffeur et fin d'affectation.
+- `tarifs.php` : gestion des tarifs.
+- `paiements.php` : consultation et validation/rejet des paiements.
+
+## Conventions communes respectées
+
+Le module utilise les noms déjà employés par les autres membres :
+- table utilisateur : `utilisateur`, identifiant de session : `$_SESSION['id']` ;
+- table de réservation : `commande` (singulier), jamais `commandes` ;
+- course taxi : `course_taxi` ;
+- colis : `localite_retrait`, `Tel_destinataire`, `Description`, `statu_colis`.
+
+Dans `commande.id_chauffeur`, les modules chauffeur utilisent l'identifiant du compte (`utilisateur.id_utilisateur`). Pour les affectations administratives, la table `chauffeurs` conserve un profil complémentaire contenant le permis. Son `id_chauffeur` identifie le profil d'affectation et n'est pas l'identifiant de session.
+
+## Profil chauffeur et affectations
+
+Un compte doit d'abord exister dans `utilisateur` avec le rôle `chauffeur`. Un profil complémentaire dans `chauffeurs` est ensuite nécessaire pour enregistrer le numéro et la date de validité du permis. Le membre 4 utilise ces données pour empêcher l'affectation d'un chauffeur sans permis valide.
+
+## Sécurité
+
+- Vérification du rôle administrateur.
+- Jeton CSRF sur les formulaires de modification.
+- Identifiant administrateur lu depuis la session, jamais depuis le formulaire.
+- Échappement HTML des valeurs affichées.
+- Erreurs SQL détaillées journalisées côté serveur, pas exposées à l'écran.
+
+## Base de données
+
+Importer `database.sql`. Le schéma conserve les tables et noms communs, et ajoute les tables du membre 4 : `chauffeurs`, `vehicules`, `affectations_vehicules`, `tarifs`, `paiements`.
+
+Le script SQL ajoute les colonnes complémentaires manquantes de `commande` sans supprimer les tables ni les données. Il ne remplace pas les anciennes colonnes des tables existantes.
+
+## Vérifications locales à faire à la fin du développement
+
+Les tests restent volontairement reportés, conformément à la consigne. Ils seront exécutés en local après intégration de tous les modules.
