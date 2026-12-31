@@ -317,4 +317,4 @@ try {
     }
 }
 
-echo 'Parcours d’intégration complet réussi : compte, tarif, commande taxi/colis, affectation, course/livraison et paiements.' . PHP_EOL;
+echo 'Test d’intégration des services réussi : inscription, tarifs, affectation et paiements ; les transitions de commande sont simulées par SQL direct (les handlers HTTP ne sont pas exécutés).' . PHP_EOL;
