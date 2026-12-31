@@ -1,6 +1,14 @@
 <?php
 declare(strict_types=1);
 
+final class TariffPeriodOverlapException extends RuntimeException
+{
+}
+
+final class TariffPeriodExpiredException extends RuntimeException
+{
+}
+
 class TariffRepository
 {
     private const SERVICE_TYPES = ['taxi', 'colis'];
@@ -69,15 +77,21 @@ class TariffRepository
      */
     public function insertValidated(array $tariff): int
     {
-        $statement = $this->pdo->prepare(
-            'INSERT INTO tarifs '
-            . '(type_service, prix_base, prix_par_km, description, date_debut, date_fin, statut) '
-            . 'VALUES (:type_service, :prix_base, :prix_par_km, :description, '
-            . ':date_debut, :date_fin, :statut)'
-        );
-        $statement->execute($tariff);
+        return $this->transaction(function () use ($tariff): int {
+            if ($tariff['statut'] === 'actif') {
+                $this->assertNoActiveOverlap($tariff);
+            }
 
-        return (int) $this->pdo->lastInsertId();
+            $statement = $this->pdo->prepare(
+                'INSERT INTO tarifs '
+                . '(type_service, prix_base, prix_par_km, description, date_debut, date_fin, statut) '
+                . 'VALUES (:type_service, :prix_base, :prix_par_km, :description, '
+                . ':date_debut, :date_fin, :statut)'
+            );
+            $statement->execute($tariff);
+
+            return (int) $this->pdo->lastInsertId();
+        });
     }
 
     /**
@@ -87,16 +101,22 @@ class TariffRepository
      */
     public function updateValidated(int $tariffId, array $tariff): void
     {
-        $this->assertExists($tariffId);
+        $this->transaction(function () use ($tariffId, $tariff): void {
+            $this->lockExistingTariff($tariffId);
 
-        $statement = $this->pdo->prepare(
-            'UPDATE tarifs SET type_service = :type_service, prix_base = :prix_base, '
-            . 'prix_par_km = :prix_par_km, description = :description, '
-            . 'date_debut = :date_debut, date_fin = :date_fin, statut = :statut '
-            . 'WHERE id_tarif = :id_tarif'
-        );
-        $tariff['id_tarif'] = $tariffId;
-        $statement->execute($tariff);
+            if ($tariff['statut'] === 'actif') {
+                $this->assertNoActiveOverlap($tariff, $tariffId);
+            }
+
+            $statement = $this->pdo->prepare(
+                'UPDATE tarifs SET type_service = :type_service, prix_base = :prix_base, '
+                . 'prix_par_km = :prix_par_km, description = :description, '
+                . 'date_debut = :date_debut, date_fin = :date_fin, statut = :statut '
+                . 'WHERE id_tarif = :id_tarif'
+            );
+            $tariff['id_tarif'] = $tariffId;
+            $statement->execute($tariff);
+        });
     }
 
     public function setStatus(int $tariffId, string $status): void
@@ -105,20 +125,114 @@ class TariffRepository
             throw new InvalidArgumentException('Statut de tarif invalide.');
         }
 
-        $this->assertExists($tariffId);
-        $statement = $this->pdo->prepare(
-            'UPDATE tarifs SET statut = :statut WHERE id_tarif = :id_tarif'
-        );
-        $statement->execute([
-            'statut' => $status,
-            'id_tarif' => $tariffId,
-        ]);
+        $this->transaction(function () use ($tariffId, $status): void {
+            $tariff = $this->lockExistingTariff($tariffId);
+
+            if ($status === 'actif') {
+                if ($tariff['date_fin'] !== null && $tariff['date_fin'] < date('Y-m-d')) {
+                    throw new TariffPeriodExpiredException(
+                        'Ce tarif est expiré et ne peut plus être activé.'
+                    );
+                }
+
+                $tariff['statut'] = 'actif';
+                $this->assertNoActiveOverlap($tariff, $tariffId);
+            }
+
+            $statement = $this->pdo->prepare(
+                'UPDATE tarifs SET statut = :statut WHERE id_tarif = :id_tarif'
+            );
+            $statement->execute([
+                'statut' => $status,
+                'id_tarif' => $tariffId,
+            ]);
+        });
     }
 
-    private function assertExists(int $tariffId): void
+    /**
+     * Verrouille les tarifs du même service avant de contrôler les périodes.
+     * Les bornes sont inclusives : deux tarifs ne peuvent pas se chevaucher
+     * sur une même journée.
+     *
+     * @param array<string, mixed> $tariff
+     */
+    private function assertNoActiveOverlap(array $tariff, ?int $exceptTariffId = null): void
     {
-        if ($tariffId < 1 || $this->findById($tariffId) === null) {
+        $lock = $this->pdo->prepare(
+            'SELECT id_tarif, date_debut, date_fin, statut '
+            . 'FROM tarifs WHERE type_service = :type_service '
+            . 'ORDER BY id_tarif FOR UPDATE'
+        );
+        $lock->execute(['type_service' => $tariff['type_service']]);
+
+        $newStart = (string) $tariff['date_debut'];
+        $newEnd = $tariff['date_fin'] === null ? '9999-12-31' : (string) $tariff['date_fin'];
+
+        foreach ($lock->fetchAll() as $existing) {
+            if (
+                $existing['statut'] !== 'actif'
+                || ($exceptTariffId !== null && (int) $existing['id_tarif'] === $exceptTariffId)
+            ) {
+                continue;
+            }
+
+            $existingStart = (string) $existing['date_debut'];
+            $existingEnd = $existing['date_fin'] === null
+                ? '9999-12-31'
+                : (string) $existing['date_fin'];
+
+            if ($newStart <= $existingEnd && $existingStart <= $newEnd) {
+                throw new TariffPeriodOverlapException(
+                    'Un tarif actif existe déjà pour ce service sur une partie de cette période. '
+                    . 'Désactivez-le ou choisissez des dates qui ne se chevauchent pas.'
+                );
+            }
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function lockExistingTariff(int $tariffId): array
+    {
+        if ($tariffId < 1) {
+            throw new OutOfBoundsException('Identifiant de tarif invalide.');
+        }
+
+        $statement = $this->pdo->prepare(
+            'SELECT id_tarif, type_service, date_debut, date_fin, statut '
+            . 'FROM tarifs WHERE id_tarif = :id_tarif FOR UPDATE'
+        );
+        $statement->execute(['id_tarif' => $tariffId]);
+        $tariff = $statement->fetch();
+
+        if ($tariff === false) {
             throw new OutOfBoundsException('Le tarif demandé est introuvable.');
+        }
+
+        return $tariff;
+    }
+
+    /**
+     * @param callable(): mixed $operation
+     * @return mixed
+     */
+    private function transaction(callable $operation)
+    {
+        if ($this->pdo->inTransaction()) {
+            throw new LogicException('Le dépôt de tarifs doit contrôler sa propre transaction.');
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $result = $operation();
+            $this->pdo->commit();
+            return $result;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
         }
     }
 }
