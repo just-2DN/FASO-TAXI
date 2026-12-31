@@ -25,13 +25,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     . "INNER JOIN chauffeurs ch ON ch.id_chauffeur = a.id_chauffeur "
                     . "INNER JOIN vehicules v ON v.id_vehicule = a.id_vehicule "
                     . "WHERE ch.id_utilisateur = ? AND a.statut = 'active' "
-                    . "AND v.statut = 'affecte' FOR UPDATE"
+                    . "AND v.statut = 'affecte' "
+                    . "AND ch.date_validite_permis IS NOT NULL "
+                    . "AND ch.date_validite_permis >= CURRENT_DATE() FOR UPDATE"
                 );
                 $affectation->execute([$_SESSION['id']]);
                 $idVehicule = $affectation->fetchColumn();
                 if ($idVehicule === false) {
                     $pdo->rollBack();
-                    $message = 'Vous devez avoir un véhicule actif pour accepter une course.';
+                    $message = 'Vous devez avoir un véhicule actif et un permis encore valide pour accepter une course.';
                 } else {
                     $requete = $pdo->prepare(
                         "UPDATE commande SET statut = 'acceptee', id_chauffeur = ?, id_vehicule = ? "

@@ -26,6 +26,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     ];
     if ($id !== false && isset($etapes[$action])) {
         [$ancien, $nouveau] = $etapes[$action];
+        // Le permis doit être valide au démarrage, mais son expiration ne doit
+        // pas empêcher le chauffeur de terminer une course déjà commencée.
+        $controlePermis = $action === 'demarrer'
+            ? " AND EXISTS (SELECT 1 FROM chauffeurs ch "
+                . "WHERE ch.id_utilisateur = commande.id_chauffeur "
+                . "AND ch.date_validite_permis IS NOT NULL "
+                . "AND ch.date_validite_permis >= CURRENT_DATE())"
+            : '';
+
         $requete = $pdo->prepare(
             "UPDATE commande SET statut = ?, "
             . "montant_final = IF(? = 'terminee', montant_estime, montant_final) "
@@ -36,9 +45,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             . "WHERE ch.id_utilisateur = commande.id_chauffeur "
             . "AND a.id_vehicule = commande.id_vehicule AND a.statut = 'active' "
             . "AND a.date_fin IS NULL AND v.statut = 'affecte')"
+            . $controlePermis
         );
         $requete->execute([$nouveau, $nouveau, $id, $_SESSION['id'], $ancien]);
-        $message = $requete->rowCount() > 0 ? 'Statut mis à jour.' : 'Mise à jour impossible.';
+        $message = $requete->rowCount() > 0 ? 'Statut mis à jour.' : 'Mise à jour impossible : vérifiez le statut de la course, l’affectation active et la validité du permis au démarrage.';
     }
 }
 $requete = $pdo->prepare("SELECT c.*, t.*, CONCAT(u.prenom, ' ', u.nom) AS nom_client, u.tel AS telephone FROM commande c INNER JOIN course_taxi t ON t.id_commande = c.id_commande INNER JOIN utilisateur u ON u.id_utilisateur = c.id_utilisateur WHERE c.type_service = 'taxi' AND c.id_chauffeur = ? AND c.statut IN ('acceptee', 'en_cours', 'terminee') ORDER BY c.date_souhaitee DESC");

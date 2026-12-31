@@ -47,9 +47,12 @@ Un compte doit d'abord exister dans `utilisateur` avec le rôle `chauffeur`. Un 
 
 Importer `database.sql`. Le schéma conserve les tables et noms communs, et ajoute les tables du membre 4 : `chauffeurs`, `vehicules`, `affectations_vehicules`, `tarifs`, `paiements`.
 
-Le script SQL ajoute les colonnes manquantes et migre les anciens statuts taxi
-et colis vers `commande.statut` avant de supprimer ces colonnes redondantes. Il
-ne supprime aucune table ni ligne.
+Le script SQL ajoute certaines colonnes manquantes et migre les anciens statuts
+taxi et colis vers `commande.statut` lorsque le service est identifié sans
+ambiguïté. Les anciennes colonnes `course_taxi.statut_course` et
+`colis.statu_colis` sont conservées : elles ne sont pas supprimées
+automatiquement. Toute suppression ultérieure exige une sauvegarde et une
+vérification manuelle des données, conformément à `database/README.md`.
 
 ## Vérifications
 
