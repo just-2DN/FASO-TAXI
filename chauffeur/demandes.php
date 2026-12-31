@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ['options' => ['min_range' => 1]]
     );
     $action = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
-    if ($id !== false && ($action === 'accepter' || $action === 'refuser')) {
+    if ($id !== false && $action === 'accepter') {
         $requete = null;
         if ($action === 'accepter') {
             $pdo->beginTransaction();
@@ -46,18 +46,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 throw $exception;
             }
-        } else {
-            $requete = $pdo->prepare(
-                "UPDATE commande SET statut = 'refusee' "
-                . "WHERE id_commande = ? AND type_service = 'taxi' AND statut = 'en_attente'"
-            );
-            $requete->execute([$id]);
         }
         if ($requete !== null) {
             if ($requete->rowCount() === 0) {
                 $message = 'Cette demande a déjà été traitée.';
             } else {
-                $message = $action === 'accepter' ? 'Demande acceptée.' : 'Demande refusée.';
+                $message = 'Demande acceptée.';
             }
         }
     }
@@ -120,7 +114,6 @@ function e($texte) {
                                     <input type="hidden" name="csrf_token" value="<?= e(app_csrf_token()) ?>">
                                     <input type="hidden" name="reservation_id" value="<?= e($demande['id_commande']) ?>">
                                     <button type="submit" class="bouton bouton-principal" name="action" value="accepter">Accepter</button>
-                                    <button type="submit" class="bouton bouton-secondaire" name="action" value="refuser">Refuser</button>
                                 </form>
                             </td>
                         </tr>
