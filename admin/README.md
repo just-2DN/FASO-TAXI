@@ -2,41 +2,48 @@
 
 ## Accès
 
-L'espace est accessible depuis `/admin/`. Il exige une session déjà ouverte par le module d'authentification commun :
-
+L'espace est accessible depuis `/admin/`. Il réutilise directement la session du module commun :
 - `$_SESSION['id']` : identifiant de l'utilisateur connecté ;
 - `$_SESSION['role']` : doit être exactement `admin`.
 
-Ce dossier ne crée pas une seconde authentification. Il refuse l'accès si la session attendue n'existe pas.
+Le membre 4 ne crée pas de deuxième système d'authentification.
 
 ## Pages
 
-- `index.php` : indicateurs globaux (parc, disponibilité, affectations, commandes, paiements en attente, recettes validées).
+- `index.php` : indicateurs du parc, des affectations, commandes et paiements.
 - `vehicules.php` : création, modification et consultation du parc.
-- `affectations.php` : affecter un véhicule à un chauffeur et terminer une affectation.
-- `tarifs.php` : créer, modifier, activer et désactiver les tarifs.
-- `paiements.php` : consulter les paiements et valider/rejeter les paiements en attente.
+- `affectations.php` : affectation d'un véhicule à un chauffeur et fin d'affectation.
+- `tarifs.php` : gestion des tarifs.
+- `paiements.php` : consultation et validation/rejet des paiements.
 
-## Sécurité appliquée
+## Conventions communes respectées
 
-- Contrôle du rôle administrateur au chargement du socle commun.
-- Jeton CSRF sur les formulaires qui modifient les données.
-- Requêtes métier déléguées aux services du membre 4.
-- Identifiant administrateur issu de la session, jamais d'un champ du formulaire.
+Le module utilise les noms déjà employés par les autres membres :
+- table utilisateur : `utilisateur`, identifiant de session : `$_SESSION['id']` ;
+- table de réservation : `commande` (singulier), jamais `commandes` ;
+- course taxi : `course_taxi` ;
+- colis : `localite_retrait`, `Tel_destinataire`, `Description`, `statu_colis`.
+
+Dans `commande.id_chauffeur`, les modules chauffeur utilisent l'identifiant du compte (`utilisateur.id_utilisateur`). Pour les affectations administratives, la table `chauffeurs` conserve un profil complémentaire contenant le permis. Son `id_chauffeur` identifie le profil d'affectation et n'est pas l'identifiant de session.
+
+## Profil chauffeur et affectations
+
+Un compte doit d'abord exister dans `utilisateur` avec le rôle `chauffeur`. Un profil complémentaire dans `chauffeurs` est ensuite nécessaire pour enregistrer le numéro et la date de validité du permis. Le membre 4 utilise ces données pour empêcher l'affectation d'un chauffeur sans permis valide.
+
+## Sécurité
+
+- Vérification du rôle administrateur.
+- Jeton CSRF sur les formulaires de modification.
+- Identifiant administrateur lu depuis la session, jamais depuis le formulaire.
 - Échappement HTML des valeurs affichées.
+- Erreurs SQL détaillées journalisées côté serveur, pas exposées à l'écran.
 
-## Pré-requis d'intégration
+## Base de données
 
-Le module suppose que l'authentification partagée alimente `id` et `role`, et que la base suit le schéma `database.sql`. Il utilise les tables `utilisateur`, `chauffeurs`, `vehicules`, `affectations_vehicules`, `commandes`, `tarifs` et `paiements`.
+Importer `database.sql`. Le schéma conserve les tables et noms communs, et ajoute les tables du membre 4 : `chauffeurs`, `vehicules`, `affectations_vehicules`, `tarifs`, `paiements`.
 
-## À tester localement avant livraison
+Le script SQL ajoute les colonnes complémentaires manquantes de `commande` sans supprimer les tables ni les données. Il ne remplace pas les anciennes colonnes des tables existantes.
 
-1. Connexion avec un compte administrateur et refus avec un compte client/chauffeur.
-2. Création et modification d'un véhicule ; blocage des statuts incompatibles avec une affectation active.
-3. Affectation : véhicule/chauffeur disponible, permis valide, refus des doubles affectations.
-4. Fin d'affectation et remise en disponibilité du véhicule sans écraser maintenance/hors service.
-5. Création, modification, activation et désactivation des tarifs.
-6. Validation/rejet d'un paiement en attente ; refus d'une seconde décision.
-7. Vérification de l'affichage mobile et des messages d'erreur.
+## Vérifications locales à faire à la fin du développement
 
-Les tests ne sont pas exécutés dans cette livraison, conformément à la consigne de les lancer plus tard sur l'environnement local.
+Les tests restent volontairement reportés, conformément à la consigne. Ils seront exécutés en local après intégration de tous les modules.
