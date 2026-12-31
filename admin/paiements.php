@@ -3,7 +3,7 @@ require_once __DIR__ . '/_bootstrap.php';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
  admin_verify_csrf();
  try {
-  $id=(int)($_POST['id_paiement']??0);$adminId=(int)$_SESSION['user_id'];
+  $id=(int)($_POST['id_paiement']??0);$adminId=(int)$_SESSION['id'];
   if(($_POST['action']??'')==='validate'){$paymentService->validatePayment($id,$adminId);admin_flash('Paiement validé.');}
   elseif(($_POST['action']??'')==='reject'){$paymentService->rejectPayment($id,$adminId);admin_flash('Paiement rejeté.');}
   else{throw new InvalidArgumentException('Action inconnue.');}
