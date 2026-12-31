@@ -248,6 +248,17 @@ try {
     ]);
     assertJourney($acceptTaxi->rowCount() === 1, 'Le chauffeur affecté doit pouvoir accepter la course.');
 
+    $assignmentFinishBlocked = false;
+    try {
+        $assignmentService->finish($assignmentId);
+    } catch (RuntimeException $exception) {
+        $assignmentFinishBlocked = true;
+    }
+    assertJourney(
+        $assignmentFinishBlocked,
+        'Une affectation ne doit pas être terminée pendant une course acceptée ou en cours.'
+    );
+
     $pdo->prepare(
         "UPDATE commandes SET statut = 'en_cours' WHERE id_commande = :id AND statut = 'acceptee'"
     )->execute(['id' => $taxiOrderId]);
