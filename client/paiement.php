@@ -98,7 +98,7 @@ function client_payment_e($value): string
                                     </select>
                                 </label>
                                 <label>Référence ou justificatif (facultatif)
-                                    <input name="reference_transaction" maxlength="120">
+                                    <input name="reference_transaction" maxlength="100">
                                 </label>
                                 <button type="submit" class="bouton bouton-principal">Déclarer le paiement</button>
                             </form>
