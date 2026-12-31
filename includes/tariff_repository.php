@@ -79,6 +79,7 @@ class TariffRepository
     {
         return $this->transaction(function () use ($tariff): int {
             if ($tariff['statut'] === 'actif') {
+                $this->assertPeriodNotExpired($tariff);
                 $this->assertNoActiveOverlap($tariff);
             }
 
@@ -105,6 +106,7 @@ class TariffRepository
             $this->lockExistingTariff($tariffId);
 
             if ($tariff['statut'] === 'actif') {
+                $this->assertPeriodNotExpired($tariff);
                 $this->assertNoActiveOverlap($tariff, $tariffId);
             }
 
@@ -129,12 +131,7 @@ class TariffRepository
             $tariff = $this->lockExistingTariff($tariffId);
 
             if ($status === 'actif') {
-                if ($tariff['date_fin'] !== null && $tariff['date_fin'] < date('Y-m-d')) {
-                    throw new TariffPeriodExpiredException(
-                        'Ce tarif est expiré et ne peut plus être activé.'
-                    );
-                }
-
+                $this->assertPeriodNotExpired($tariff);
                 $tariff['statut'] = 'actif';
                 $this->assertNoActiveOverlap($tariff, $tariffId);
             }
@@ -147,6 +144,20 @@ class TariffRepository
                 'id_tarif' => $tariffId,
             ]);
         });
+    }
+
+    /**
+     * Un tarif actif ne peut pas être créé ou réactivé avec une date de fin passée.
+     *
+     * @param array<string, mixed> $tariff
+     */
+    private function assertPeriodNotExpired(array $tariff): void
+    {
+        if ($tariff['date_fin'] !== null && $tariff['date_fin'] < date('Y-m-d')) {
+            throw new TariffPeriodExpiredException(
+                'Un tarif dont la période est terminée doit être enregistré comme inactif.'
+            );
+        }
     }
 
     /**
