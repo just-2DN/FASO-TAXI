@@ -1,32 +1,68 @@
 <?php
 session_start();
 require_once '../config/database.php';
+require_once '../includes/security.php';
 if (!isset($_SESSION['id']) || $_SESSION['role'] !== 'chauffeur') {
     header('Location: ../connexion.php');
     exit;
 }
-if (empty($_SESSION['token'])) {
-    $_SESSION['token'] = bin2hex(random_bytes(32));
-}
 $message = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!hash_equals($_SESSION['token'], $_POST['token'] ?? '')) {
-        die('Requête invalide.');
-    }
-    $id = (int) ($_POST['reservation_id'] ?? 0);
-    $action = $_POST['action'] ?? '';
-    if ($id > 0 && ($action === 'accepter' || $action === 'refuser')) {
-        $statut = $action === 'accepter' ? 'acceptee' : 'refusee';
-        $requete = $pdo->prepare("UPDATE commande c INNER JOIN course_taxi t ON t.id_commande = c.id_commande SET t.statut_course = ?, c.id_chauffeur = ? WHERE c.id_commande = ? AND t.statut_course = 'en_attente'");
-        $requete->execute([$statut, $_SESSION['id'], $id]);
-        if ($requete->rowCount() === 0) {
-            $message = 'Cette demande a déjà été traitée.';
+    app_verify_csrf();
+    $id = filter_var(
+        $_POST['reservation_id'] ?? null,
+        FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => 1]]
+    );
+    $action = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
+    if ($id !== false && ($action === 'accepter' || $action === 'refuser')) {
+        $requete = null;
+        if ($action === 'accepter') {
+            $pdo->beginTransaction();
+            try {
+                $affectation = $pdo->prepare(
+                    "SELECT a.id_vehicule FROM affectations_vehicules a "
+                    . "INNER JOIN chauffeurs ch ON ch.id_chauffeur = a.id_chauffeur "
+                    . "INNER JOIN vehicules v ON v.id_vehicule = a.id_vehicule "
+                    . "WHERE ch.id_utilisateur = ? AND a.statut = 'active' "
+                    . "AND v.statut = 'affecte' FOR UPDATE"
+                );
+                $affectation->execute([$_SESSION['id']]);
+                $idVehicule = $affectation->fetchColumn();
+                if ($idVehicule === false) {
+                    $pdo->rollBack();
+                    $message = 'Vous devez avoir un véhicule actif pour accepter une course.';
+                } else {
+                    $requete = $pdo->prepare(
+                        "UPDATE commande SET statut = 'acceptee', id_chauffeur = ?, id_vehicule = ? "
+                        . "WHERE id_commande = ? AND type_service = 'taxi' AND statut = 'en_attente'"
+                    );
+                    $requete->execute([$_SESSION['id'], $idVehicule, $id]);
+                    $pdo->commit();
+                }
+            } catch (Throwable $exception) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $exception;
+            }
         } else {
-            $message = $action === 'accepter' ? 'Demande acceptée.' : 'Demande refusée.';
+            $requete = $pdo->prepare(
+                "UPDATE commande SET statut = 'refusee' "
+                . "WHERE id_commande = ? AND type_service = 'taxi' AND statut = 'en_attente'"
+            );
+            $requete->execute([$id]);
+        }
+        if ($requete !== null) {
+            if ($requete->rowCount() === 0) {
+                $message = 'Cette demande a déjà été traitée.';
+            } else {
+                $message = $action === 'accepter' ? 'Demande acceptée.' : 'Demande refusée.';
+            }
         }
     }
 }
-$demandes = $pdo->query("SELECT c.*, t.*, CONCAT(u.prenom, ' ', u.nom) AS nom_client, u.tel AS telephone FROM commande c INNER JOIN course_taxi t ON t.id_commande = c.id_commande INNER JOIN utilisateur u ON u.id_utilisateur = c.id_utilisateur WHERE t.statut_course = 'en_attente' ORDER BY c.date_souhaitee ASC")->fetchAll(PDO::FETCH_ASSOC);
+$demandes = $pdo->query("SELECT c.*, t.*, CONCAT(u.prenom, ' ', u.nom) AS nom_client, u.tel AS telephone FROM commande c INNER JOIN course_taxi t ON t.id_commande = c.id_commande INNER JOIN utilisateur u ON u.id_utilisateur = c.id_utilisateur WHERE c.type_service = 'taxi' AND c.statut = 'en_attente' ORDER BY c.date_souhaitee ASC")->fetchAll(PDO::FETCH_ASSOC);
 function e($texte) {
     return htmlspecialchars((string) $texte, ENT_QUOTES, 'UTF-8');
 }
@@ -45,7 +81,10 @@ function e($texte) {
         <nav class="menu">
             <a href="course.php">Mes courses</a>
             <a href="../profil.php">Mon profil</a>
-            <a href="../deconnexion.php">Se déconnecter</a>
+            <form method="post" action="../deconnexion.php">
+                <input type="hidden" name="csrf_token" value="<?= e(app_csrf_token()) ?>">
+                <button type="submit" class="bouton bouton-secondaire">Se déconnecter</button>
+            </form>
         </nav>
     </header>
     <main class="conteneur">
@@ -78,7 +117,7 @@ function e($texte) {
                             <td><?= e($demande['montant_estime']) ?> FCFA</td>
                             <td>
                                 <form name="form_demande" class="formulaire-action" action="demandes.php" method="post">
-                                    <input type="hidden" name="token" value="<?= e($_SESSION['token']) ?>">
+                                    <input type="hidden" name="csrf_token" value="<?= e(app_csrf_token()) ?>">
                                     <input type="hidden" name="reservation_id" value="<?= e($demande['id_commande']) ?>">
                                     <button type="submit" class="bouton bouton-principal" name="action" value="accepter">Accepter</button>
                                     <button type="submit" class="bouton bouton-secondaire" name="action" value="refuser">Refuser</button>

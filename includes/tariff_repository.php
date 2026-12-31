@@ -9,6 +9,14 @@ final class TariffPeriodExpiredException extends RuntimeException
 {
 }
 
+final class ApplicableTariffNotFoundException extends RuntimeException
+{
+}
+
+final class AmbiguousApplicableTariffException extends RuntimeException
+{
+}
+
 class TariffRepository
 {
     private const SERVICE_TYPES = ['taxi', 'colis'];
@@ -68,6 +76,41 @@ class TariffRepository
         $tariff = $statement->fetch();
 
         return $tariff === false ? null : $tariff;
+    }
+
+    public function findApplicable(string $typeService, string $serviceDate): array
+    {
+        if (!in_array($typeService, self::SERVICE_TYPES, true)) {
+            throw new InvalidArgumentException('Type de service invalide.');
+        }
+
+        $statement = $this->pdo->prepare(
+            'SELECT id_tarif, type_service, prix_base, prix_par_km '
+            . 'FROM tarifs WHERE type_service = :type_service AND statut = :statut '
+            . 'AND date_debut <= :service_date '
+            . 'AND (date_fin IS NULL OR date_fin >= :service_date_fin) '
+            . 'ORDER BY date_debut DESC, id_tarif DESC LIMIT 2'
+        );
+        $statement->execute([
+            'type_service' => $typeService,
+            'statut' => 'actif',
+            'service_date' => $serviceDate,
+            'service_date_fin' => $serviceDate,
+        ]);
+        $tariffs = $statement->fetchAll();
+
+        if ($tariffs === []) {
+            throw new ApplicableTariffNotFoundException(
+                'Aucun tarif actif ne couvre la date de service sélectionnée.'
+            );
+        }
+        if (count($tariffs) > 1) {
+            throw new AmbiguousApplicableTariffException(
+                'Plusieurs tarifs actifs couvrent cette date. Contactez l’administration.'
+            );
+        }
+
+        return $tariffs[0];
     }
 
     /**

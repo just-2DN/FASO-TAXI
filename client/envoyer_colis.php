@@ -1,6 +1,8 @@
 <?php
 require_once '../config/database.php'; 
 require_once '../includes/colis_fonctions.php';
+require_once '../includes/security.php';
+require_once '../includes/tariff_repository.php';
 
 // Seul un client peut accéder à cette page
 $id_client = colis_verifier_role('client');
@@ -18,6 +20,7 @@ $req->execute(array($id_client));
 $expediteur = $req->fetch(PDO::FETCH_ASSOC);
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+    app_verify_csrf();
 
     $localite_retrait = colis_post('localite_retrait');
     $destination = colis_post('destination');
@@ -43,14 +46,33 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     }
 
     $date_souhaitee = null;
+    $dateTarif = date('Y-m-d');
     if ($date_saisie != '') {
-        $timestamp = strtotime($date_saisie);
-        if ($timestamp === false) {
+        $dateObj = DateTime::createFromFormat('!Y-m-d\TH:i', $date_saisie);
+        $dateErrors = DateTime::getLastErrors();
+        if (
+            $dateObj === false
+            || ($dateErrors !== false && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0))
+            || $dateObj->format('Y-m-d\TH:i') !== $date_saisie
+        ) {
             $erreurs[] = "La date souhaitée est invalide.";
-        } elseif ($timestamp < time()) {
+        } elseif ($dateObj < new DateTime()) {
             $erreurs[] = "La date souhaitée ne peut pas être dans le passé.";
         } else {
-            $date_souhaitee = date('Y-m-d H:i:s', $timestamp);
+            $date_souhaitee = $dateObj->format('Y-m-d H:i:s');
+            $dateTarif = $dateObj->format('Y-m-d');
+        }
+    }
+
+    if (count($erreurs) == 0) {
+        try {
+            $tarif = (new TariffRepository($pdo))->findApplicable('colis', $dateTarif);
+            $montantEstime = (int) round((float) $tarif['prix_base']);
+            if ($montantEstime < 0 || $montantEstime > 9999999999) {
+                $erreurs[] = "Le tarif actif du service colis est invalide.";
+            }
+        } catch (ApplicableTariffNotFoundException | AmbiguousApplicableTariffException $exception) {
+            $erreurs[] = $exception->getMessage();
         }
     }
 
@@ -58,12 +80,17 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         try {
             $pdo->beginTransaction();
 
-            $req = $pdo->prepare("INSERT INTO commande (id_utilisateur, date_creation, date_souhaitee) VALUES (?, NOW(), ?)");
-            $req->execute(array($id_client, $date_souhaitee));
+            $req = $pdo->prepare(
+                "INSERT INTO commande (id_utilisateur, type_service, id_tarif, date_souhaitee, montant_estime) "
+                . "VALUES (?, 'colis', ?, ?, ?)"
+            );
+            $req->execute(array($id_client, $tarif['id_tarif'], $date_souhaitee, $montantEstime));
             $id_commande = $pdo->lastInsertId();
 
-            $req = $pdo->prepare("INSERT INTO colis (id_commande, localite_retrait, destination, nom_destinataire, Tel_destinataire, Description, statu_colis)
-                                  VALUES (?, ?, ?, ?, ?, ?, 'en_attente')");
+            $req = $pdo->prepare(
+                'INSERT INTO colis (id_commande, localite_retrait, destination, nom_destinataire, Tel_destinataire, Description) '
+                . 'VALUES (?, ?, ?, ?, ?, ?)'
+            );
             $req->execute(array($id_commande, $localite_retrait, $destination, $nom_destinataire, $tel_destinataire, $description));
 
             $pdo->commit();
@@ -73,14 +100,16 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             exit();
 
         } catch (PDOException $e) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             $erreurs[] = "Erreur lors de l'enregistrement. Veuillez réessayer.";
         }
     }
 }
 
 $titre_page = 'Envoyer un colis';
-$liens = array('Taxi' => 'reserver_taxi.php', 'Mes colis' => 'mes_colis.php', 'Mon profil' => '../profil.php', 'Déconnexion' => COLIS_PAGE_LOGOUT);
+$liens = array('Taxi' => 'reserver_taxi.php', 'Mes colis' => 'mes_colis.php', 'Paiements' => 'paiement.php', 'Mon profil' => '../profil.php', 'Déconnexion' => COLIS_PAGE_LOGOUT);
 include '../includes/entete.php';
 ?>
 
@@ -95,6 +124,7 @@ include '../includes/entete.php';
 <?php } ?>
 
 <form method="post" action="envoyer_colis.php" class="formulaire carte">
+    <input type="hidden" name="csrf_token" value="<?php echo colis_e(app_csrf_token()); ?>">
 
     <fieldset>
         <legend>Expéditeur</legend>

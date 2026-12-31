@@ -4,10 +4,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     admin_verify_csrf();
     try {
         if (($_POST['action'] ?? '') === 'assign') {
-            $assignmentService->assign((int)($_POST['id_vehicule'] ?? 0),(int)($_POST['id_chauffeur'] ?? 0));
+            $vehicleId = filter_var($_POST['id_vehicule'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $driverId = filter_var($_POST['id_chauffeur'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($vehicleId === false || $driverId === false) {
+                throw new InvalidArgumentException('Sélectionnez un véhicule et un chauffeur valides.');
+            }
+            $assignmentService->assign($vehicleId, $driverId);
             admin_flash('Affectation créée.');
         } elseif (($_POST['action'] ?? '') === 'finish') {
-            $assignmentService->finish((int)($_POST['id_affectation'] ?? 0));
+            $assignmentId = filter_var($_POST['id_affectation'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($assignmentId === false) {
+                throw new InvalidArgumentException('Identifiant d’affectation invalide.');
+            }
+            $assignmentService->finish($assignmentId);
             admin_flash('Affectation terminée.');
         } else { throw new InvalidArgumentException('Action inconnue.'); }
     } catch (Throwable $e) { admin_flash_exception($e, 'Impossible de traiter cette affectation.'); }

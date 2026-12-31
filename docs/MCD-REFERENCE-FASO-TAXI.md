@@ -5,8 +5,8 @@
 ## 1. Sources prises en compte
 
 - MCD manuscrit transmis en image.
-- Contraintes techniques : connexion PDO `$pdo`, session `$_SESSION['user_id']` et `$_SESSION['role']`, présence de `login.php`, tables `utilisateur`, `chauffeur`, `commande` et `course_taxi`, moteur InnoDB.
-- Noms de colonnes utilisés par les pages : `id_utilisateur`, `nom`, `prenom`, `telephone`, `id_commande`, `id_chauffeur`, `date_creation`, `date_souhaitee`, `montant_estime`, `montant_final`, `localite_depart`, `destination`, `nombre_passagers`, `statut_course`.
+- Implémentation actuelle : PDO `$pdo`, session `$_SESSION['id']` et `$_SESSION['role']`, tables `utilisateur`, `chauffeurs`, `commande` et `course_taxi`, moteur InnoDB.
+- Noms de colonnes utilisés par les pages : `id_utilisateur`, `nom`, `prenom`, `tel`, `id_commande`, `id_chauffeur`, `type_service`, `id_tarif`, `date_creation`, `date_souhaitee`, `montant_estime`, `montant_final`, `localite_depart`, `destination`, `nombre_passagers`, `statut`.
 
 ## 2. Entités et attributs relevés
 
@@ -45,9 +45,8 @@ Le fichier de contraintes précise que chaque chauffeur enregistré doit égalem
 - `localite_depart`
 - `destination`
 - `nombre_passagers`
-- `statut_course`
-
-Valeurs de statut indiquées dans les contraintes : `en_attente`, `acceptee`, `refusee`, `en_cours`, `terminee`.
+Le statut est conservé dans `commande.statut`, avec les valeurs `en_attente`,
+`acceptee`, `refusee`, `en_cours` et `terminee`.
 
 ### COLIS
 
@@ -97,22 +96,21 @@ Attributs visibles sur le MCD :
 ## 4. Corrections et points de cohérence à traiter
 
 1. **Nom de la table de compte :** les contraintes fournies demandent `utilisateur` au singulier. Le fichier SQL actuellement présent sur la branche `utilisateurs` crée bien `utilisateur`. Garder ce nom partout tant que l'équipe ne décide pas explicitement de le changer.
-2. **Téléphone :** les pages indiquent `telephone`, alors que le SQL existant utilise `tel`. C'est une incompatibilité concrète. La convention de ce document retient `telephone`, car c'est le nom annoncé par les pages ; le SQL et les requêtes devront être alignés avant intégration.
+2. **Téléphone :** la colonne canonique est `utilisateur.tel`; les alias SQL `telephone` ne sont utilisés que pour l'affichage.
 3. **Chauffeur :** `chauffeur.id_utilisateur` doit référencer `utilisateur.id_utilisateur`. Il faut décider si cette colonne est à la fois PK et FK, ce qui matérialise un profil chauffeur rattaché à un compte.
 4. **Commande :** conserver `id_commande` en AUTO_INCREMENT. `id_utilisateur` identifie le client. `id_chauffeur` et `montant_final` doivent accepter NULL. La contrainte demande aussi `id_vehicule`, mais sa nullabilité et son mode d'affectation restent à préciser.
 5. **Course taxi et colis :** utiliser `id_commande` comme lien vers `commande`. Le caractère 1–1 de ces extensions est à confirmer avant d'ajouter une contrainte UNIQUE.
-6. **Statuts :** les cinq valeurs données doivent être associées au bon champ. Les pages nomment `statut_course` ; ne pas déplacer ces valeurs vers un autre champ sans validation.
+6. **Statuts :** `commande.statut` est la source unique des transitions taxi et colis. Les anciennes colonnes spécialisées sont migrées puis supprimées par `database.sql`.
 7. **Moteur :** toutes les tables métier doivent être en InnoDB et les relations matérialisées par des clés étrangères cohérentes.
-8. **Authentification :** la connexion PDO doit exposer `$pdo`. Après connexion, les pages doivent pouvoir lire `$_SESSION['user_id']` (valeur de `id_utilisateur`) et `$_SESSION['role']` (`client` ou `chauffeur`). Le point d'entrée demandé est `login.php` à la racine.
+8. **Authentification :** la connexion PDO expose `$pdo`; les pages utilisent `$_SESSION['id']` (valeur de `id_utilisateur`) et `$_SESSION['role']`.
 
-## 5. Décisions à obtenir avant de figer le SQL
+## 5. Décisions déjà matérialisées dans le schéma commun
 
-- Confirmer les cardinalités exactes de chaque relation.
-- Confirmer si les commandes taxi et colis sont des spécialisations exclusives de `commande`.
-- Décider si `commande.id_vehicule` est conservé, ou si l'affectation est uniquement gérée par `affectations_vehicules`. Éviter deux mécanismes concurrents.
-- Décider si une commande accepte plusieurs paiements, notamment acompte et solde.
-- Confirmer les valeurs possibles de `role`, `statut` chauffeur, `statut` véhicule et `statut_paiement`.
-- Confirmer la nullabilité de `id_vehicule`, les types SQL et les longueurs des champs.
+- `commande.type_service` distingue exclusivement `taxi` et `colis`.
+- `commande.id_vehicule` est renseigné depuis l'affectation active lors de l'acceptation d'une course taxi.
+- `commande.id_tarif` conserve le tarif sélectionné; le montant calculé reste figé dans la commande.
+- Les commandes acceptent plusieurs paiements : acompte puis solde taxi; paiement total colis.
+- L'état du service est conservé dans `commande.statut`; les paiements gardent leur propre statut.
 
 ## 6. Contrôle d'intégration
 
@@ -126,6 +124,8 @@ Avant fusion dans `main`, vérifier au minimum :
 - Toutes les tables utilisent InnoDB.
 - Les tests des modules taxi, colis, paiement et affectation passent sur une base de test créée depuis le schéma commun.
 
-## 7. Limite de cette intégration
+## 7. Schéma de référence
 
-Ce document formalise le MCD fourni et identifie les corrections nécessaires. Il ne crée pas encore un nouveau `database/schema.sql` : les cardinalités et le choix entre `commande.id_vehicule` et `affectations_vehicules` doivent être arbitrés par l'équipe pour éviter un schéma contradictoire avec les modules déjà développés.
+[`database.sql`](../database.sql) est le seul script d'installation et de
+migration. Il crée le schéma commun et migre les anciennes colonnes d'état
+spécialisées vers `commande.statut`.

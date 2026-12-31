@@ -23,7 +23,11 @@ Le module utilise les noms déjà employés par les autres membres :
 - table utilisateur : `utilisateur`, identifiant de session : `$_SESSION['id']` ;
 - table de réservation : `commande` (singulier), jamais `commandes` ;
 - course taxi : `course_taxi` ;
-- colis : `localite_retrait`, `Tel_destinataire`, `Description`, `statu_colis`.
+- colis : `localite_retrait`, `Tel_destinataire`, `Description`.
+
+`commande.type_service` distingue taxi et colis; `commande.statut` est l'unique
+état du service. `commande.id_tarif` et `montant_estime` conservent le tarif
+utilisé à la création.
 
 Dans `commande.id_chauffeur`, les modules chauffeur utilisent l'identifiant du compte (`utilisateur.id_utilisateur`). Pour les affectations administratives, la table `chauffeurs` conserve un profil complémentaire contenant le permis. Son `id_chauffeur` identifie le profil d'affectation et n'est pas l'identifiant de session.
 
@@ -43,8 +47,12 @@ Un compte doit d'abord exister dans `utilisateur` avec le rôle `chauffeur`. Un 
 
 Importer `database.sql`. Le schéma conserve les tables et noms communs, et ajoute les tables du membre 4 : `chauffeurs`, `vehicules`, `affectations_vehicules`, `tarifs`, `paiements`.
 
-Le script SQL ajoute les colonnes complémentaires manquantes de `commande` sans supprimer les tables ni les données. Il ne remplace pas les anciennes colonnes des tables existantes.
+Le script SQL ajoute les colonnes manquantes et migre les anciens statuts taxi
+et colis vers `commande.statut` avant de supprimer ces colonnes redondantes. Il
+ne supprime aucune table ni ligne.
 
-## Vérifications locales à faire à la fin du développement
+## Vérifications
 
-Les tests restent volontairement reportés, conformément à la consigne. Ils seront exécutés en local après intégration de tous les modules.
+Le parcours complet est couvert par `tests/integration_journey_test.php` sur une
+base dédiée terminée par `_test`. Les prérequis sont documentés dans
+`database/README.md`.

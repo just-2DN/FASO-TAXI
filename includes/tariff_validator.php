@@ -160,13 +160,13 @@ final class TariffValidator
         }
 
         if (
-            strlen($normalized) > 12
+            strlen($normalized) > 10
             || (
-                strlen($normalized) === 12
-                && strcmp($normalized, '999999999999') > 0
+                strlen($normalized) === 10
+                && strcmp($normalized, '9999999999') > 0
             )
         ) {
-            $errors[$field] = 'Le montant dépasse la capacité de la colonne en base.';
+            $errors[$field] = 'Le montant dépasse la capacité de la colonne DECIMAL(12,2).';
             return $nullable ? null : '0';
         }
 

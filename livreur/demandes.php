@@ -1,17 +1,22 @@
 <?php
 require_once '../config/database.php'; 
 require_once '../includes/colis_fonctions.php';
+require_once '../includes/security.php';
 
 $id_livreur = colis_verifier_role('livreur');
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+    app_verify_csrf();
 
     $id_commande = (int)colis_post('id_commande');
     $action = colis_post('action');
 
     if ($id_commande > 0 && $action == 'accepter') {
-        $req = $pdo->prepare("UPDATE colis SET statu_colis = 'acceptee', id_livreur = ?
-                              WHERE id_commande = ? AND statu_colis = 'en_attente'");
+        $req = $pdo->prepare(
+            "UPDATE commande c INNER JOIN colis k ON k.id_commande = c.id_commande "
+            . "SET c.statut = 'acceptee', k.id_livreur = ? "
+            . "WHERE c.id_commande = ? AND c.type_service = 'colis' AND c.statut = 'en_attente'"
+        );
         $req->execute(array($id_livreur, $id_commande));
         if ($req->rowCount() == 1) {
             colis_message("Demande acceptée. Vous la retrouverez dans « Mes livraisons ».");
@@ -20,8 +25,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         }
 
     } elseif ($id_commande > 0 && $action == 'refuser') {
-        $req = $pdo->prepare("UPDATE colis SET statu_colis = 'refusee'
-                              WHERE id_commande = ? AND statu_colis = 'en_attente'");
+        $req = $pdo->prepare(
+            "UPDATE commande c INNER JOIN colis k ON k.id_commande = c.id_commande "
+            . "SET c.statut = 'refusee' "
+            . "WHERE c.id_commande = ? AND c.type_service = 'colis' AND c.statut = 'en_attente'"
+        );
         $req->execute(array($id_commande));
 
         if ($req->rowCount() == 1) {
@@ -40,7 +48,7 @@ $sql = "SELECT c.id_commande, c.date_souhaitee,
         FROM colis k
         INNER JOIN commande c ON c.id_commande = k.id_commande
         INNER JOIN utilisateur u ON u.id_utilisateur = c.id_utilisateur
-        WHERE k.statu_colis = 'en_attente'
+        WHERE c.type_service = 'colis' AND c.statut = 'en_attente'
         ORDER BY c.date_creation ASC";
 $req = $pdo->prepare($sql);
 $req->execute();
@@ -67,6 +75,7 @@ include '../includes/entete.php';
                 <p><strong>Date souhaitée :</strong> <?php echo colis_e(colis_date($d['date_souhaitee'])); ?></p>
 
                 <form method="post" action="demandes.php" class="actions">
+                    <input type="hidden" name="csrf_token" value="<?php echo colis_e(app_csrf_token()); ?>">
                     <input type="hidden" name="id_commande" value="<?php echo (int)$d['id_commande']; ?>">
                     <button type="submit" name="action" value="accepter" class="btn btn-principal">Accepter</button>
                     <button type="submit" name="action" value="refuser" class="btn btn-danger">Refuser</button>

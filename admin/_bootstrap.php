@@ -38,8 +38,9 @@ function admin_csrf_token(): string {
     return $_SESSION['admin_csrf'];
 }
 function admin_verify_csrf(): void {
-    $sent = (string) ($_POST['csrf_token'] ?? '');
-    if ($sent === '' || !hash_equals((string) ($_SESSION['admin_csrf'] ?? ''), $sent)) {
+    $sent = $_POST['csrf_token'] ?? null;
+    $stored = $_SESSION['admin_csrf'] ?? null;
+    if (!is_string($sent) || !is_string($stored) || $sent === '' || !hash_equals($stored, $sent)) {
         http_response_code(419);
         exit('Session expirée. Rechargez la page puis réessayez.');
     }

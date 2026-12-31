@@ -1,29 +1,49 @@
 <?php
 session_start();
 require "../config/database.php";
+require_once "../includes/security.php";
 
 if (($_SESSION["role"] ?? "") !== "admin") {
   header("Location: ../connexion.php");
   exit;
 }
-$_SESSION["jeton"] ??= bin2hex(random_bytes(16));
 
-if ($_SERVER["REQUEST_METHOD"] === "POST" && $_POST["jeton"] === $_SESSION["jeton"]
-    && $_POST["id"] != $_SESSION["id"]) {
-  if ($_POST["action"] === "supprimer") {
-    $req = $pdo->prepare("DELETE FROM utilisateur WHERE id_utilisateur = ?");
+$message = '';
+$roles = ["client", "chauffeur", "livreur", "admin"];
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
+  app_verify_csrf();
+  $id = filter_var($_POST["id"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+  $action = $_POST["action"] ?? null;
+
+  if ($id === false || $id === (int) $_SESSION["id"]) {
+    $message = "Identifiant invalide ou opération interdite sur votre propre compte.";
+  } elseif ($action === "supprimer") {
     try {
-      $req->execute([$_POST["id"]]);
+      $req = $pdo->prepare("DELETE FROM utilisateur WHERE id_utilisateur = ?");
+      $req->execute([$id]);
+      $message = "Compte supprimé.";
     } catch (PDOException $e) {
-      if ($e->getCode() != 23000) throw $e;
-      $message = "Impossible : ce compte a des commandes enregistrées.";
+      if ($e->getCode() != 23000) {
+        throw $e;
+      }
+      $message = "Impossible : ce compte possède des données associées.";
     }
-  } else {
+  } elseif (
+    $action === "changer"
+    && is_string($_POST["role"] ?? null)
+    && in_array($_POST["role"], $roles, true)
+  ) {
     $req = $pdo->prepare("UPDATE utilisateur SET role = ? WHERE id_utilisateur = ?");
-    $req->execute([$_POST["role"], $_POST["id"]]);
+    $req->execute([$_POST["role"], $id]);
+    $message = "Rôle mis à jour.";
+  } else {
+    $message = "Action ou rôle invalide.";
   }
 }
-$users = $pdo->query("SELECT * FROM utilisateur")->fetchAll();
+$users = $pdo->query("SELECT id_utilisateur, nom, prenom, tel, role FROM utilisateur ORDER BY nom, prenom")->fetchAll();
+function admin_user_e($value): string {
+  return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -36,35 +56,47 @@ $users = $pdo->query("SELECT * FROM utilisateur")->fetchAll();
 <body>
     <header class="entete">
         <h1>Liste des utilisateurs</h1>
-        <nav class="menu"><a href="../profil.php">Mon profil</a><a href="../deconnexion.php">Se déconnecter</a></nav>
+        <nav class="menu">
+            <a href="../profil.php">Mon profil</a>
+            <form method="post" action="../deconnexion.php">
+                <input type="hidden" name="csrf_token" value="<?= admin_user_e(app_csrf_token()) ?>">
+                <button type="submit" class="bouton bouton-secondaire">Se déconnecter</button>
+            </form>
+        </nav>
     </header>
     <main class="conteneur">
-        <?php if (!empty($message)) { ?><p class="message"><?= $message ?></p><?php } ?>
+        <?php if ($message !== ''): ?>
+            <p class="message"><?= admin_user_e($message) ?></p>
+        <?php endif; ?>
         <table class="tableau">
             <thead>
                 <tr><th>Nom</th><th>Téléphone</th><th>Rôle</th><th>Actions</th></tr>
             </thead>
             <tbody>
-                <?php foreach ($users as $u) { ?>
+                <?php foreach ($users as $u): ?>
                     <tr>
-                        <td><?= htmlspecialchars($u["nom"] . " " . $u["prenom"]) ?></td>
-                        <td><?= htmlspecialchars($u["tel"]) ?></td>
-                        <td><?= htmlspecialchars($u["role"]) ?></td>
+                        <td><?= admin_user_e($u["nom"] . " " . $u["prenom"]) ?></td>
+                        <td><?= admin_user_e($u["tel"]) ?></td>
+                        <td><?= admin_user_e($u["role"]) ?></td>
                         <td>
-                            <form class="formulaire-action" method="post">
-                                <input type="hidden" name="id" value="<?= $u["id_utilisateur"] ?>">
-                                <input type="hidden" name="jeton" value="<?= $_SESSION["jeton"] ?>">
-                                <select name="role">
-                                    <?php foreach (["client", "chauffeur", "livreur", "admin"] as $role) { ?>
-                                        <option <?= $u["role"] === $role ? "selected" : "" ?>><?= $role ?></option>
-                                    <?php } ?>
-                                </select>
-                                <button class="bouton bouton-principal" name="action" value="changer">Changer le rôle</button>
-                                <button class="bouton bouton-secondaire" name="action" value="supprimer">Supprimer</button>
-                            </form>
+                            <?php if ((int) $u["id_utilisateur"] !== (int) $_SESSION["id"]): ?>
+                                <form class="formulaire-action" method="post">
+                                    <input type="hidden" name="id" value="<?= admin_user_e($u["id_utilisateur"]) ?>">
+                                    <input type="hidden" name="csrf_token" value="<?= admin_user_e(app_csrf_token()) ?>">
+                                    <select name="role">
+                                        <?php foreach ($roles as $role): ?>
+                                            <option value="<?= admin_user_e($role) ?>" <?= $u["role"] === $role ? "selected" : "" ?>><?= admin_user_e($role) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <button class="bouton bouton-principal" name="action" value="changer">Changer le rôle</button>
+                                    <button class="bouton bouton-secondaire" name="action" value="supprimer">Supprimer</button>
+                                </form>
+                            <?php else: ?>
+                                Compte administrateur connecté
+                            <?php endif; ?>
                         </td>
                     </tr>
-                <?php } ?>
+                <?php endforeach; ?>
             </tbody>
         </table>
     </main>

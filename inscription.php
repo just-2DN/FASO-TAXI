@@ -1,18 +1,18 @@
 <?php
 require "config/database.php";
+require_once "includes/security.php";
+require_once "includes/registration_service.php";
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
-  $mdp = password_hash($_POST["mot_de_passe"], PASSWORD_DEFAULT);
-  $sql = "INSERT INTO utilisateur (nom, prenom, tel, email, mot_de_passe)
-          VALUES (?, ?, ?, ?, ?)";
+  app_verify_csrf();
   try {
-    $req = $pdo->prepare($sql);
-    $req->execute([$_POST["nom"], $_POST["prenom"], $_POST["tel"], $_POST["email"] ?: null, $mdp]);
+    (new RegistrationService($pdo))->register($_POST);
     header("Location: connexion.php");
     exit;
-  } catch (PDOException $e) {
-    if ($e->getCode() != 23000) throw $e;
-    $message = "Ce numéro ou e-mail est déjà utilisé";
+  } catch (RegistrationValidationException $exception) {
+    $message = implode(' ', $exception->getErrors());
+  } catch (AccountAlreadyExistsException $exception) {
+    $message = $exception->getMessage();
   }
 }
 ?>
@@ -31,9 +31,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     </header>
     <main class="conteneur">
         <?php if (!empty($message)): ?>
-            <p class="message"><?= $message ?></p>
+            <p class="message"><?= htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></p>
         <?php endif; ?>
         <form name="form_inscription" class="formulaire carte" method="post">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(app_csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
             <div class="champ">
                 <label for="nom">Nom</label>
                 <input type="text" id="nom" name="nom" required>
@@ -52,7 +53,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             </div>
             <div class="champ">
                 <label for="mot_de_passe">Mot de passe</label>
-                <input type="password" id="mot_de_passe" name="mot_de_passe" required>
+                <input type="password" id="mot_de_passe" name="mot_de_passe" minlength="8" required>
             </div>
             <button type="submit" class="bouton bouton-principal">S'inscrire</button>
         </form>
