@@ -45,7 +45,7 @@ final class CustomerPaymentService
                 throw new CustomerPaymentException('Commande introuvable.');
             }
             if (!in_array($order['statut'], ['en_attente_paiement', 'en_attente_validation', 'acceptee', 'en_cours', 'terminee'], true)) {
-                throw new CustomerPaymentException('La commande doit être acceptée avant tout paiement.');
+                throw new CustomerPaymentException('La commande doit être dans un état autorisant la déclaration du paiement.');
             }
 
             $total = (int) round((float) ($order['montant_final'] ?? $order['montant_estime']));
