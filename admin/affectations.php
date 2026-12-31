@@ -10,7 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $assignmentService->finish((int)($_POST['id_affectation'] ?? 0));
             admin_flash('Affectation terminée.');
         } else { throw new InvalidArgumentException('Action inconnue.'); }
-    } catch (Throwable $e) { admin_flash($e->getMessage(),'error'); }
+    } catch (Throwable $e) { admin_flash_exception($e, 'Impossible de traiter cette affectation.'); }
     header('Location: affectations.php'); exit;
 }
 $vehicles=(new VehicleRepository($pdo))->findAll('', 'disponible');
